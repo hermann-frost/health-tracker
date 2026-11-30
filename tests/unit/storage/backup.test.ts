@@ -57,6 +57,7 @@ function sampleData(): AppData {
   data.days['2026-11-30'] = {
     date: '2026-11-30',
     w: 750,
+    supps: ['am', 'pm'],
     entries: [
       {
         id: 'e1',
@@ -278,6 +279,20 @@ describe('parseBackup', () => {
     const [skyr, apple] = days!['2026-11-30']!.entries;
     expect(skyr!.brand).toBe('Arla');
     expect(apple).not.toHaveProperty('brand');
+  });
+
+  it('keeps only valid supplement marks', () => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        days: {
+          '2026-11-30': { entries: [], supps: ['pm', 'noon', 'am'] },
+          '2026-11-29': { entries: [], supps: [] },
+        },
+      }),
+    );
+    if (!parsed.ok) throw new Error('expected ok');
+    expect(parsed.content.days!['2026-11-30']!.supps).toEqual(['am', 'pm']);
+    expect(parsed.content.days!['2026-11-29']).not.toHaveProperty('supps');
   });
 
   it('keeps only valid collapsed meals', () => {

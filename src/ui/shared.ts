@@ -1,13 +1,13 @@
 /** Helpers shared by several views and sheets. */
 import type { DateKey } from '../core/dates';
 import { newId } from '../core/ids';
+import { withWater } from '../domain/nutrition';
 import { buildSampleLibrary } from '../domain/sampleData';
 import type { AppContext } from './types';
 
-/** Sets the water amount (ml) of a day, keeping its diary entries. */
+/** Sets the water amount (ml) of a day. */
 export function setWater(ctx: AppContext, day: DateKey, ml: number): void {
-  const existing = ctx.store.data.days[day];
-  ctx.store.put('days', day, { date: day, entries: existing?.entries ?? [], w: Math.max(0, Math.round(ml)) });
+  ctx.store.put('days', day, withWater(ctx.store.data.days[day], day, ml));
 }
 
 /** Adds the sample foods and dishes to the library. */

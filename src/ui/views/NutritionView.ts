@@ -26,10 +26,11 @@ import {
 } from '../../domain/nutrition';
 import { matchesSearch, sortedByName } from '../../domain/foodLibrary';
 import { bucketize, resolveRange } from '../../domain/ranges';
+import { isSuppTaken, SUPP_TIMES, type SuppTime, toggleSupp } from '../../domain/supplements';
 import { normalizeMealList } from '../../storage/schema';
 import { brandPrefix, emptyState, fruitVegDot, rangePicker, statsGrid, type Stat } from '../components';
 import { ICONS } from '../icons';
-import { MEAL_LABELS } from '../labels';
+import { MEAL_LABELS, SUPP_LABELS } from '../labels';
 import { AmountSheet } from '../sheets/AmountSheet';
 import { DishSheet } from '../sheets/DishSheet';
 import { FoodSheet } from '../sheets/FoodSheet';
@@ -93,19 +94,19 @@ export class NutritionView implements View {
     const day = ctx.state.day;
     const total = dayTotal(data.days[day]);
     const kcalGoal = ctx.goal('k');
-    const rest = kcalGoal - total.k;
     const entries = data.days[day]?.entries ?? [];
     const libraryEmpty = !Object.keys(data.foods).length && !Object.keys(data.dishes).length;
     const showWeekday = day === today || day === addDays(today, -1);
     return html`<div class="dayhead"><div><b>${this.dayTitle(day, today)}</b> <span>${fromDateKey(day).toLocaleDateString('de-DE', { weekday: showWeekday ? 'long' : undefined, day: 'numeric', month: 'long' })}</span></div>${day !== today ? html`<button class="pill lite" data-act="today">Zu heute</button>` : ''}</div>
       ${this.weekStrip(day, today, kcalGoal)}
-      <section><div class="ring">${this.ring(total, kcalGoal)}<div class="mid"><strong class="${rest < 0 ? 'warn' : ''}">${formatNumber(Math.abs(rest))}</strong><span>${rest < 0 ? 'kcal über dem Ziel' : 'kcal übrig'}</span><small>${formatNumber(total.k)} von ${formatNumber(kcalGoal)} kcal</small></div></div></section>
       ${this.waterBand(data.days[day])}
+      ${this.calorieBand(total.k, kcalGoal)}
       <section class="figs"><div class="macros">${this.figure('Protein', 'Protein', 'p', total.p, ctx.goal('p'))}${this.figure('Kohlenhydrate', 'KH', 'c', total.c, ctx.goal('c'))}${this.figure('Fett', 'Fett', 'f', total.f, ctx.goal('f'))}</div>
       <div class="macros two">${this.figure('Zucker', 'Zucker', 'ink', total.s, ctx.goal('s'), true)}${this.figure('Gesättigte Fettsäuren', 'Ges. Fettsäuren', 'ink', total.sf, ctx.goal('sf'), true)}</div>
       <div class="macros two">${this.figure('Ballaststoffe', 'Ballaststoffe', 'fib', total.b, ctx.goal('b'))}${this.figure('Obst & Gemüse', 'Obst & Gemüse', 'veg', total.o, ctx.goal('o'))}</div></section>
       ${libraryEmpty && !entries.length ? html`<div class="empty"><h3>Leg los mit deinen Lebensmitteln</h3><p>Trag ein, was du isst, mit den Nährwerten pro 100 g von der Verpackung. Daraus kannst du auch Gerichte bauen.</p><div class="acts"><button class="btn pri" data-act="newfood">Lebensmittel anlegen</button><button class="btn" data-act="seed">Beispiele laden</button></div></div>` : ''}
-      ${MEAL_IDS.map((meal) => this.mealSection(meal, entries))}`;
+      ${MEAL_IDS.map((meal) => this.mealSection(meal, entries))}
+      ${this.suppsSection(data.days[day])}`;
   }
 
   private dayTitle(day: DateKey, today: DateKey): string {
@@ -130,37 +131,16 @@ export class NutritionView implements View {
   private waterBand(day: DayLog | undefined): SafeHtml {
     const goal = this.ctx.goal('w');
     const water = waterOf(day);
-    return html`<section class="water" aria-label="Wasser"><div class="ml"><i style="background:var(--wat)"></i>Wasser</div><div class="mv">${formatLiters(water)}<small> / ${formatLiters(goal)} l</small></div><div class="bar"><span style="width:${Math.min(100, (water / goal) * 100).toFixed(1)}%;background:var(--wat)"></span></div>
+    return html`<section class="band" aria-label="Wasser"><div class="ml"><i style="background:var(--wat)"></i>Wasser</div><div class="mv">${formatLiters(water)}<small> / ${formatLiters(goal)} l</small></div><div class="bar"><span style="width:${Math.min(100, (water / goal) * 100).toFixed(1)}%;background:var(--wat)"></span></div>
       <div class="wctl"><button class="icon" data-act="wsub" aria-label="Menge abziehen">${ICONS.minus}</button><input id="wml" inputmode="numeric" enterkeyhint="done" placeholder="Menge in ml" aria-label="Wassermenge in Milliliter" autocomplete="off"><button class="icon" data-act="wplus" aria-label="Menge hinzufügen">${ICONS.plus}</button></div></section>`;
   }
 
-  /** Calorie ring: fills toward the goal, split into the energy shares of protein, carbs and fat. */
-  private ring(total: Nutrients, goal: number): SafeHtml {
-    const r = 84;
-    const circumference = 2 * Math.PI * r;
-    const fill = goal > 0 ? Math.min(1, total.k / goal) : 0;
-    const macroKcal = total.p * 4 + total.c * 4 + total.f * 9;
-    const segments: Array<[string, number]> =
-      total.k <= 0
-        ? []
-        : macroKcal > 0
-          ? (
-              [
-                ['p', (total.p * 4) / macroKcal],
-                ['c', (total.c * 4) / macroKcal],
-                ['f', (total.f * 9) / macroKcal],
-              ] as Array<[string, number]>
-            ).filter(([, share]) => share > 0)
-          : [['ink', 1]];
-    const gap = segments.length > 1 ? 2.5 : 0;
-    let offset = 0;
-    const arcs = segments.map(([color, share]) => {
-      const length = fill * circumference * share;
-      const arc = html`<circle r="${r}" cx="100" cy="100" fill="none" stroke="var(--${color})" stroke-width="16" stroke-dasharray="${Math.max(0.01, length - gap).toFixed(2)} ${circumference.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 100 100)"/>`;
-      offset += length;
-      return arc;
-    });
-    return html`<svg viewBox="0 0 200 200" aria-hidden="true"><circle r="${r}" cx="100" cy="100" fill="none" stroke="var(--soft)" stroke-width="16"/>${arcs}</svg>`;
+  /** Calories of the day against the goal, shown like the other figures. */
+  private calorieBand(kcal: number, goal: number): SafeHtml {
+    const rest = goal - kcal;
+    const over = rest < 0;
+    const width = goal > 0 ? Math.min(100, (kcal / goal) * 100) : 0;
+    return html`<section class="band" aria-label="Kalorien"><div class="ml"><i style="background:var(--ink)"></i>Kalorien</div><div class="bandrow"><div class="mv${over ? ' warn' : ''}">${formatNumber(kcal)}<small> / ${formatNumber(goal)} kcal</small></div><span class="rest${over ? ' warn' : ''}">${formatNumber(Math.abs(rest))} ${over ? 'zu viel' : 'übrig'}</span></div><div class="bar"><span style="width:${width.toFixed(1)}%;background:var(--${over ? 'warn' : 'ink'})"></span></div></section>`;
   }
 
   private figure(
@@ -191,6 +171,14 @@ export class NutritionView implements View {
           })}</ul>`
         : ''
     }</section>`;
+  }
+
+  /** Supplements of the day: taken in the morning and in the evening, yes or no. */
+  private suppsSection(day: DayLog | undefined): SafeHtml {
+    return html`<section class="supps" aria-labelledby="supps-title"><h2 id="supps-title">Supps</h2><div class="supprow">${SUPP_TIMES.map(
+      (time) =>
+        html`<button class="supp" data-act="supp" data-v="${time}" aria-pressed="${String(isSuppTaken(day, time))}"><span class="box">${ICONS.check}</span>${SUPP_LABELS[time]}</button>`,
+    )}</div></section>`;
   }
 
   private toggleMeal(meal: MealId): void {
@@ -402,6 +390,12 @@ export class NutritionView implements View {
       case 'toggleMeal':
         this.toggleMeal(data.m as MealId);
         return true;
+      case 'supp': {
+        const day = ctx.state.day;
+        ctx.store.put('days', day, toggleSupp(ctx.store.data.days[day], day, data.v as SuppTime));
+        ctx.render();
+        return true;
+      }
       case 'ent': {
         const entry = ctx.store.data.days[ctx.state.day]?.entries.find((e) => e.id === data.id);
         if (entry) ctx.sheets.open(AmountSheet.forEntry(ctx, entry));

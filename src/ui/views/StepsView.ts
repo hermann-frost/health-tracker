@@ -75,15 +75,13 @@ export class StepsView implements View {
     const link = `webapp://${location.host}${location.pathname}#steps=`;
     return html`<details class="help"><summary>Kurzbefehl: Schritte beim Öffnen holen</summary><ol>
       <li>Öffne die App <b>Kurzbefehle</b> und tippe auf <b>+</b>.</li>
-      <li><b>Health-Messungen suchen</b>: Typ <b>Schritte</b>, Startdatum <b>liegt in den letzten 7 Tagen</b>, Gruppieren nach <b>Tag</b>.</li>
-      <li><b>Wiederholen mit jedem Objekt</b>. Darin die Aktion <b>Text</b>: Variable <b>Wiederholungsobjekt</b> einsetzen, antippen, <b>Startdatum</b> wählen, Format <b>Benutzerdefiniert: yyyy-MM-dd</b>. Direkt dahinter ein Unterstrich <b>_</b> und noch einmal <b>Wiederholungsobjekt</b> mit <b>Wert</b>.</li>
-      <li>Nach „Ende Wiederholen“: <b>Text kombinieren</b> mit Trennzeichen <b>Benutzerdefiniert: ;</b></li>
-      <li><b>In Zwischenablage kopieren</b> (als Reserve).</li>
-      <li>Aktion <b>Text</b> mit genau diesem Inhalt, dahinter die Variable <b>Kombinierter Text</b>:<br><code class="wrap">${link}</code></li>
+      <li><b>Health-Messungen suchen</b>: Typ <b>Schritte</b>, Startdatum <b>ist heute</b>, Gruppieren nach <b>Tag</b>.</li>
+      <li>Aktion <b>Text</b> mit genau diesem Inhalt:<br><code class="wrap">${link}</code><br>Direkt dahinter, ohne Leerzeichen: die Variable <b>Aktuelles Datum</b> (antippen, Format <b>Benutzerdefiniert: yyyy-MM-dd</b>), ein Unterstrich <b>_</b> und die Variable <b>Health-Messungen</b> (antippen, <b>Wert</b> wählen).</li>
       <li><b>URL öffnen</b> mit diesem Text.</li>
-      <li>Nenne den Kurzbefehl „Health Tracker“, tippe auf das Info-Symbol und dann auf <b>Zum Home-Bildschirm</b>. Ab jetzt öffnest du die App über dieses Symbol. Das alte Symbol kannst du in die App-Mediathek verschieben, aber nicht löschen.</li>
-      <li>Beim ersten Start fragt das iPhone, ob der Kurzbefehl Schritte lesen darf.</li></ol>
-      <p class="hint">Der Link mit <code>webapp://</code> öffnet die App direkt und übergibt die Schritte. Diese Funktion gibt es erst seit iOS 26. Meldet das iPhone, die Adresse sei ungültig, lass die Schritte 6 und 7 weg und hol die Schritte nach dem Öffnen mit „Aus Health“ aus der Zwischenablage.</p></details>`;
+      <li>Nenne den Kurzbefehl „Health Tracker“, tippe auf das Info-Symbol und dann auf <b>Zum Home-Bildschirm</b>. Öffne die App ab jetzt über dieses Symbol.</li>
+      <li>Beim ersten Start fragt das iPhone, ob der Kurzbefehl Schritte lesen und die Adresse öffnen darf.</li></ol>
+      <p class="hint"><b>Das eigentliche App-Symbol nicht löschen</b>, sonst sind deine Daten weg. Leg es zum Beispiel in einen Ordner.</p>
+      <p class="hint">Gespeichert wird der Stand beim Öffnen. Öffnest du die App an einem Tag zuletzt um 18 Uhr, fehlen die Schritte danach. Der Link mit <code>webapp://</code> funktioniert erst seit iOS 26. Meldet das iPhone, die Adresse sei ungültig, nimm statt „URL öffnen“ die Aktion <b>In Zwischenablage kopieren</b> und tippe nach dem Öffnen der App auf „Aus Health“.</p></details>`;
   }
 
   handleAction(action: string, data: ActionData): boolean {

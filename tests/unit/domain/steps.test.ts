@@ -11,6 +11,11 @@ describe('parseStepsText', () => {
     ]);
   });
 
+  it('reads the whole link of the Shortcut, e.g. pasted from the clipboard', () => {
+    const link = 'webapp://hermann-frost.github.io/health-tracker/#steps=2026-11-30_8.421';
+    expect(parseStepsText(link, TODAY)).toEqual([['2026-11-30', 8421]]);
+  });
+
   it('reads German dates, times and thousands separators', () => {
     const text = '28.11.2026, 00:00 8.432\n27.11.26 12,011\n26.11.2026 00:00:00 5 001';
     expect(parseStepsText(text, TODAY)).toEqual([

@@ -5,6 +5,7 @@ import type { RangeKey } from '../domain/ranges';
 import type { Intensity, WorkoutType } from '../domain/sport';
 import type { BmiCategory } from '../domain/weight';
 import type { SectionKey } from '../storage/schema';
+import type { SuppTime } from '../domain/supplements';
 
 export const MEAL_LABELS: Readonly<Record<MealId, string>> = {
   b: 'Frühstück',
@@ -65,3 +66,5 @@ export const SECTION_INFO: ReadonlyArray<[SectionKey, string, string]> = [
   ['weight', 'Gewicht', 'Verlauf mit 7-Tage-Schnitt und BMI'],
   ['bp', 'Blutdruck', 'Messungen, Durchschnitte, Liste für die Praxis'],
 ];
+
+export const SUPP_LABELS: Readonly<Record<SuppTime, string>> = { am: 'Morgens', pm: 'Abends' };

@@ -110,7 +110,7 @@ One JSON document with its format version in `v` ([`src/storage/schema.ts`](src/
   "foods":    { "<id>": { "name": "Skyr natur", "brand": "Arla", "u": "g", "k": 63, "f": 0.2, "sf": 0.1, "c": 4, "s": 4,
                           "b": 0, "p": 11, "og": false, "pl": "Becher", "pg": 450, "ts": 1764500000000 } },
   "dishes":   { "<id>": { "name": "…", "n": 2, "items": [{ "id": "<food id>", "name": "…", "brand": "…", "g": 200, "u": "g", "per": { … } }] } },
-  "days":     { "2026-11-30": { "date": "2026-11-30", "w": 750, "entries": [ … ] } },
+  "days":     { "2026-11-30": { "date": "2026-11-30", "w": 750, "supps": ["am"], "entries": [ … ] } },
   "steps":    { "2026-11-30": 8421 },
   "workouts": { "<id>": { "type": "run", "date": "2026-11-30", "time": "18:00", "dur": 42, "dist": 8.2, "kcal": "", "int": "m", "note": "" } },
   "weights":  { "<id>": { "date": "2026-11-30", "time": "07:00", "kg": 82.4, "note": "" } },
@@ -121,7 +121,9 @@ One JSON document with its format version in `v` ([`src/storage/schema.ts`](src/
 Nutrient keys are short for compactness and compatibility with existing backups: `k` kcal, `f` fat,
 `sf` saturated fat (part of fat), `c` carbohydrates, `s` sugar (part of carbohydrates), `b` fibre,
 `p` protein, `o` fruit & vegetables (g). Food values are per 100 g/ml. `prefs.collapsedMeals` lists
-the meals collapsed in the diary (`b` breakfast, `l` lunch, `d` dinner, `s` snacks).
+the meals collapsed in the diary (`b` breakfast, `l` lunch, `d` dinner, `s` snacks). `days.*.w` is
+the water in ml, `days.*.supps` the times supplements were taken (`am` morning, `pm` evening; left
+out when none).
 
 A food is identified by its **name and optional brand** (`brand` is left out when empty), so the
 library can hold "Skyr natur" from two dairies, but not the same food twice. Search matches name and
@@ -145,6 +147,10 @@ needs no fallbacks for old data. Documents without `v` are treated as version 3 
 version 0.1.0 and the earlier single-file app). Data from a newer app version is never overwritten:
 the store keeps a copy under `health-tracker-v1-v<version>`, and backup import refuses it.
 
+A new optional field whose absence already has the right meaning (like `supps`: no list means none
+taken, just as on a day without any log) needs no migration. Everything else does: new required
+fields, new values in existing records, renamed or restructured fields.
+
 To change the format: bump `DATA_FORMAT_VERSION`, add a migration step, adapt the types and the
 backup sanitisers, and add tests (`tests/unit/storage/migrations.test.ts` checks that the steps
 form a gapless chain up to the current version; `tests/e2e/migration.spec.ts` starts the app with
@@ -159,12 +165,17 @@ app are accepted, and data under the old storage key is taken over on first star
 
 ## Steps from Apple Health
 
-Web apps cannot read HealthKit, so steps come in through an iOS Shortcut:
+Web apps cannot read HealthKit, so steps come in through an iOS Shortcut that the user opens the
+app with (the in-app help under "Schritte" explains the setup):
 
-1. Shortcut "Health-Messungen suchen": type Schritte, last 7 days, grouped by day.
-2. For each item, build the text `YYYY-MM-DD_count` and join the items with `;`.
-3. Open the URL `<app URL>#steps=<text>` (on iOS 26 a home-screen web app can also be opened with
-   `webapp://<host>/<path>#steps=…`), or copy the text and tap "Aus Health" in the app.
+1. "Health-Messungen suchen": type Schritte, start date today, grouped by day.
+2. Text `webapp://<host>/<path>#steps=` + current date (`yyyy-MM-dd`) + `_` + the step count.
+3. "URL öffnen". On iOS 26, `webapp://` opens the installed home-screen web app with that URL.
+   Before iOS 26, the Shortcut copies the text instead, and "Aus Health" in the app reads it from
+   the clipboard.
+
+Several days can be sent at once, separated by `;` (`2026-11-30_8421;2026-11-29_10203`), e.g. from a
+Shortcut that loops over the last 7 days, so that late steps of earlier days are corrected too.
 
 The parser ([`src/domain/steps.ts`](src/domain/steps.ts)) also accepts lines like
 `28.11.2026, 00:00 8.432`. The in-app help under "Schritte" explains the setup step by step.

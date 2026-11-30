@@ -61,7 +61,7 @@ test.describe('Ernährung', () => {
   });
 
   test('water has no glass buttons', async ({ app }) => {
-    await expect(app.locator('.water button')).toHaveCount(2);
+    await expect(app.getByRole('region', { name: 'Wasser' }).getByRole('button')).toHaveCount(2);
   });
 
   test('log a food from the sample library and undo removing it', async ({ app }) => {
@@ -76,7 +76,7 @@ test.describe('Ernährung', () => {
     const breakfast = app.locator('.meal', { hasText: 'Frühstück' });
     await expect(breakfast).toContainText('Apfel');
     await expect(breakfast).toContainText('81 kcal');
-    await expect(app.locator('.ring')).toContainText('2.119');
+    await expect(app.getByRole('region', { name: 'Kalorien' })).toContainText('2.119 übrig');
 
     await breakfast.getByRole('button', { name: /Apfel/ }).click();
     await sheet(app).getByRole('button', { name: 'Entfernen' }).click();
@@ -347,5 +347,67 @@ test.describe('Ernährung · Einträge nachträglich aktualisieren', () => {
     await app.getByRole('button', { name: 'Tagebuch' }).click();
     await openEntry(app);
     await expect(sheet(app)).not.toContainText('wurde seit dem Eintragen geändert');
+  });
+});
+
+test.describe('Ernährung · Kalorien und Supps', () => {
+  test.beforeEach(async ({ app }) => {
+    await openTab(app, 'Ernährung');
+  });
+
+  test('calories are shown like the other figures, below water and above the macros', async ({ app }) => {
+    await expect(app.locator('main svg circle')).toHaveCount(0); // no ring chart any more
+    const water = app.getByRole('region', { name: 'Wasser' });
+    const calories = app.getByRole('region', { name: 'Kalorien' });
+    await expect(calories).toContainText('0 / 2.200 kcal');
+    await expect(calories).toContainText('2.200 übrig');
+    const top = async (locator: typeof water) => (await locator.boundingBox())!.y;
+    const macros = app.locator('.figs');
+    expect(await top(water)).toBeLessThan(await top(calories));
+    expect(await top(calories)).toBeLessThan(await top(macros));
+  });
+
+  test('calories above the goal are marked', async ({ app }) => {
+    await app.getByRole('button', { name: 'Beispiele laden' }).first().click();
+    await logFood(app, 'Abendessen', 'olivenöl', '290'); // 2.401 kcal
+    const calories = app.getByRole('region', { name: 'Kalorien' });
+    await expect(calories).toContainText('201 zu viel');
+    await expect(calories.locator('.mv')).toHaveClass(/warn/);
+  });
+
+  test('supps are ticked off for morning and evening, per day', async ({ app }) => {
+    const supps = app.getByRole('region', { name: 'Supps' });
+    const morning = supps.getByRole('button', { name: 'Morgens' });
+    const evening = supps.getByRole('button', { name: 'Abends' });
+    await expect(morning).toHaveAttribute('aria-pressed', 'false');
+    await expect(evening).toHaveAttribute('aria-pressed', 'false');
+
+    await morning.click();
+    await expect(morning).toHaveAttribute('aria-pressed', 'true');
+    await expect(evening).toHaveAttribute('aria-pressed', 'false');
+    expect(((await storedData(app)).days![TODAY] as { supps: string[] }).supps).toEqual(['am']);
+
+    await app.reload();
+    await openTab(app, 'Ernährung');
+    await expect(morning).toHaveAttribute('aria-pressed', 'true');
+
+    // Another day has its own marks.
+    await app.getByRole('button', { name: /^Dienstag, 1\. Dezember/ }).click();
+    await expect(morning).toHaveAttribute('aria-pressed', 'false');
+    await app.getByRole('button', { name: 'Zu heute' }).click();
+
+    await morning.click();
+    await expect(morning).toHaveAttribute('aria-pressed', 'false');
+    expect((await storedData(app)).days![TODAY]).not.toHaveProperty('supps');
+  });
+
+  test('ticking supps keeps water and entries of the day', async ({ app }) => {
+    await app.getByRole('textbox', { name: /Wasser/ }).fill('500');
+    await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
+    await app.getByRole('region', { name: 'Supps' }).getByRole('button', { name: 'Abends' }).click();
+    await app.getByRole('textbox', { name: /Wasser/ }).fill('250');
+    await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
+    const day = (await storedData(app)).days![TODAY] as { w: number; supps: string[] };
+    expect(day).toMatchObject({ w: 750, supps: ['pm'] });
   });
 });

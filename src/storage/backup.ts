@@ -25,6 +25,7 @@ import {
 } from '../domain/nutrition';
 import { isWorkoutType, type Workout } from '../domain/sport';
 import { MAX_STEPS_PER_DAY } from '../domain/steps';
+import { normalizeSupps } from '../domain/supplements';
 import type { WeightEntry } from '../domain/weight';
 import { migrateDocument } from './migrations';
 import {
@@ -124,6 +125,8 @@ export function sanitizeDay(date: string, v: UnknownRecord): DayLog {
     entries: (Array.isArray(v.entries) ? v.entries : []).filter(isRecord).slice(0, 300).map(sanitizeEntry),
   };
   if (parseNumber(v.w) > 0) day.w = parseNumber(v.w);
+  const supps = normalizeSupps(v.supps);
+  if (supps.length) day.supps = supps;
   return day;
 }
 

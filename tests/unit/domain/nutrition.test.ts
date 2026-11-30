@@ -26,6 +26,7 @@ import {
   scaleNutrients,
   unitOf,
   waterOf,
+  withWater,
   ZERO_NUTRIENTS,
 } from '../../../src/domain/nutrition';
 
@@ -158,6 +159,13 @@ describe('diary', () => {
     expect(total.p).toBeCloseTo(45);
     expect(total.o).toBeCloseTo(150);
     expect(entryNutrients(day.entries[1]!).k).toBe(600);
+  });
+
+  it('sets the water of a day, keeping everything else', () => {
+    expect(withWater(undefined, '2026-11-30', 249.6)).toEqual({ date: '2026-11-30', entries: [], w: 250 });
+    const withSupps = { ...day, supps: ['am' as const] };
+    expect(withWater(withSupps, day.date, 1000)).toEqual({ ...withSupps, w: 1000 });
+    expect(withWater(day, day.date, -300).w).toBe(0);
   });
 
   it('handles missing days', () => {

@@ -966,10 +966,30 @@ textarea.mono {
   color: var(--sel-fg);
 }
 
-.water {
+/* Water and calories: one figure across the full width */
+.band {
   padding: 0 0 16px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--line);
+}
+
+.bandrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rest {
+  font-size: 15px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rest.warn {
+  color: var(--warn);
+  font-weight: 600;
 }
 
 .wctl {
@@ -982,54 +1002,6 @@ textarea.mono {
 
 .wctl input {
   text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.ring {
-  position: relative;
-  width: min(232px, 64vw);
-  aspect-ratio: 1;
-  margin: 16px auto 18px;
-}
-
-.ring svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.mid {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.mid strong {
-  font-size: clamp(36px, 11vw, 48px);
-  line-height: 1;
-  letter-spacing: -0.03em;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.mid strong.warn {
-  color: var(--warn);
-}
-
-.mid span {
-  font-size: 15px;
-  color: var(--mute);
-  margin-top: 5px;
-}
-
-.mid small {
-  font-size: 13px;
-  color: var(--mute);
-  margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1140,6 +1112,65 @@ textarea.mono {
   margin: 0;
   font-weight: 650;
   flex: 1;
+}
+
+/* Supplements: taken in the morning / evening */
+.supps {
+  padding: 12px 0 4px;
+}
+
+.supps h2 {
+  font-size: 17px;
+  font-weight: 650;
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.supprow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.supp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--soft);
+  font-size: 16px;
+  text-align: left;
+}
+
+.supp .box {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: transparent;
+}
+
+.supp .box svg {
+  width: 18px;
+  height: 18px;
+}
+
+.supp[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.supp[aria-pressed='true'] .box {
+  background: var(--sel-bg);
+  border-color: var(--sel-bg);
+  color: var(--sel-fg);
 }
 
 /* Meal title: toggles the list of entries */

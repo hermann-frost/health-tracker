@@ -7,6 +7,7 @@
  */
 import type { DateKey } from '../core/dates';
 import { parseNumber } from '../core/format';
+import type { SuppTime } from './supplements';
 
 /** Nutrient amounts. Units: kcal for energy, grams otherwise. */
 export interface Nutrients {
@@ -133,7 +134,10 @@ export interface DiaryEntry extends FoodIdentity {
 export interface DayLog {
   date: DateKey;
   entries: DiaryEntry[];
+  /** Water (ml) */
   w?: number;
+  /** Supplements taken (see ./supplements) */
+  supps?: SuppTime[];
 }
 
 export type FoodLibrary = Readonly<Record<string, Food>>;
@@ -213,6 +217,11 @@ export function dayTotal(day: DayLog | undefined): Nutrients {
 
 export function isLogged(day: DayLog | undefined): boolean {
   return (day?.entries ?? []).length > 0;
+}
+
+/** The day log with the water amount set (ml, at least 0); everything else of the day stays. */
+export function withWater(day: DayLog | undefined, date: DateKey, ml: number): DayLog {
+  return { ...day, date, entries: day?.entries ?? [], w: Math.max(0, Math.round(ml)) };
 }
 
 export function waterOf(day: DayLog | undefined): number {
