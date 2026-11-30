@@ -8,10 +8,12 @@ import {
   dishTotal,
   energyFromNutrients,
   entryNutrients,
+  currentSnapshot,
   type Food,
   FOOD_NUTRIENT_KEYS,
   identityOf,
   ingredientOf,
+  isSnapshotOutdated,
   isLogged,
   MAX_BRAND_LENGTH,
   normalizeBrand,
@@ -179,5 +181,54 @@ describe('diary', () => {
     expect(isWholePortion(75, 150)).toBe(true);
     expect(isWholePortion(100, 150)).toBe(false);
     expect(isWholePortion(100, 0)).toBe(false);
+  });
+});
+
+describe('entry snapshots', () => {
+  const butter = food({ name: 'Butter', brand: 'Kerrygold', k: 741, f: 83, sf: 52, pl: 'Portion', pg: 20 });
+  const bread = food({ name: 'Vollkornbrot', k: 205, f: 1.5, sf: 0.3, c: 36 });
+  const foods = { butter, bread };
+  const dishes: Record<string, Dish> = {
+    toast: {
+      name: 'Butterbrot',
+      n: 2,
+      ts: 0,
+      items: [ingredientOf('bread', bread, 100), ingredientOf('butter', butter, 20)],
+    },
+  };
+
+  it('describes what a food entry would store if logged now', () => {
+    const current = currentSnapshot({ t: 'f', ref: 'butter' }, foods, dishes)!;
+    expect(current).toMatchObject({ name: 'Butter', brand: 'Kerrygold', u: 'g', pl: 'Portion', pg: 20 });
+    expect(current.per.sf).toBeCloseTo(0.52);
+    expect(currentSnapshot({ t: 'f', ref: 'bread' }, foods, dishes)).not.toHaveProperty('pl');
+  });
+
+  it('describes a dish entry per portion', () => {
+    const current = currentSnapshot({ t: 'd', ref: 'toast' }, foods, dishes)!;
+    expect(current).toMatchObject({ name: 'Butterbrot', u: 'P' });
+    expect(current.per.sf).toBeCloseTo((0.3 + 10.4) / 2);
+  });
+
+  it('is null when the food or dish was deleted', () => {
+    expect(currentSnapshot({ t: 'f', ref: 'gone' }, foods, dishes)).toBeNull();
+    expect(currentSnapshot({ t: 'd', ref: 'gone' }, foods, dishes)).toBeNull();
+  });
+
+  it('detects entries whose food has changed since logging', () => {
+    const current = currentSnapshot({ t: 'f', ref: 'butter' }, foods, dishes)!;
+    expect(isSnapshotOutdated(current, current)).toBe(false);
+    expect(isSnapshotOutdated(structuredClone(current), current)).toBe(false);
+    expect(isSnapshotOutdated({ ...current, per: { ...current.per, sf: 0 } }, current)).toBe(true);
+    expect(isSnapshotOutdated({ ...current, name: 'Butter alt' }, current)).toBe(true);
+    expect(isSnapshotOutdated({ ...current, brand: undefined }, current)).toBe(true);
+    expect(isSnapshotOutdated({ ...current, pg: 10 }, current)).toBe(true);
+    expect(isSnapshotOutdated({ ...current, u: 'ml' }, current)).toBe(true);
+  });
+
+  it('ignores rounding noise', () => {
+    const current = currentSnapshot({ t: 'f', ref: 'bread' }, foods, dishes)!;
+    const noisy = { ...current, per: { ...current.per, k: current.per.k + 1e-13 } };
+    expect(isSnapshotOutdated(noisy, current)).toBe(false);
   });
 });

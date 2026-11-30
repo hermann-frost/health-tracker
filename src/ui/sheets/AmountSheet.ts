@@ -2,10 +2,13 @@ import { formatNumber, parseNumber, toInputValue } from '../../core/format';
 import { html, type SafeHtml } from '../../core/html';
 import { newId } from '../../core/ids';
 import {
+  currentSnapshot,
   type DiaryEntry,
   dishPerPortion,
+  type EntrySnapshot,
   type FoodIdentity,
   identityOf,
+  isSnapshotOutdated,
   isWholePortion,
   MEAL_IDS,
   type MealId,
@@ -36,6 +39,8 @@ interface AmountState {
   mode: 'p' | 'g';
   value: string | number;
   editId?: string;
+  /** True after "Aktuelle Werte übernehmen" (saved with the next "Speichern") */
+  refreshed?: boolean;
 }
 
 /** Sets the amount and meal of a diary entry (new or existing). */
@@ -136,6 +141,7 @@ export class AmountSheet implements Sheet {
     return html`${sheetHeader(s.identity.name, !s.editId, s.identity.brand)}
       <label class="f" for="amt">Menge</label><div class="amtrow"><span class="iu big"><input id="amt" inputmode="decimal" enterkeyhint="done" value="${toInputValue(parseNumber(s.value))}"><em>${unitLabel}</em></span>${modeSwitch}</div>
       <div class="chips">${quick.map((n) => html`<button class="chip${parseNumber(s.value) === n ? ' on' : ''}" data-act="qv" data-v="${n}">${formatNumber(n, 1)}</button>`)}</div>
+      ${this.updateNote()}
       <div class="label" id="amtl">${nutritionLabel(scaleNutrients(s.per, this.quantity()), this.heading())}</div>
       <div class="f">Mahlzeit</div><div class="chips">${MEAL_IDS.map((m) => html`<button class="chip${s.meal === m ? ' on' : ''}" data-act="meal" data-m="${m}">${MEAL_LABELS[m]}</button>`)}</div>
       <div class="acts end">${s.editId ? html`<button class="btn danger" data-act="delent">Entfernen</button>` : ''}<button class="btn pri" data-act="saveamt">${s.editId ? 'Speichern' : 'Hinzufügen'}</button></div>`;
@@ -144,6 +150,54 @@ export class AmountSheet implements Sheet {
   private readInput(): void {
     const input = document.getElementById('amt') as HTMLInputElement | null;
     if (input) this.s.value = input.value;
+  }
+
+  /** What this entry stores about its food or dish. */
+  private snapshot(): EntrySnapshot {
+    const { s } = this;
+    return {
+      ...s.identity,
+      per: s.per,
+      u: s.unit,
+      ...(s.portionSize > 0 ? { pl: s.portionName, pg: s.portionSize } : {}),
+    };
+  }
+
+  /** Current values of the food or dish, if this is an existing entry and they have changed since. */
+  private newerSnapshot(): EntrySnapshot | null {
+    if (!this.s.editId) return null;
+    const { foods, dishes } = this.ctx.store.data;
+    const current = currentSnapshot({ t: this.s.type, ref: this.s.ref }, foods, dishes);
+    return current && isSnapshotOutdated(this.snapshot(), current) ? current : null;
+  }
+
+  private updateNote(): SafeHtml | '' {
+    const what = this.s.type === 'd' ? 'Das Gericht' : 'Das Lebensmittel';
+    if (this.s.refreshed) {
+      return html`<p class="note">Aktuelle Werte übernommen. Tippe auf Speichern, um den Eintrag zu ändern.</p>`;
+    }
+    return this.newerSnapshot()
+      ? html`<div class="note">${what} wurde seit dem Eintragen geändert. Der Eintrag zeigt noch die Werte von damals.<button class="btn" data-act="refresh">Aktuelle Werte übernehmen</button></div>`
+      : '';
+  }
+
+  /** Takes over the current values of the food or dish; the logged amount stays the same. */
+  private refresh(): void {
+    this.readInput();
+    const current = this.newerSnapshot();
+    if (!current) return;
+    const { s } = this;
+    const amount = this.quantity();
+    s.identity = identityOf(current);
+    s.per = current.per;
+    s.unit = current.u;
+    s.portionName = current.pl ?? '';
+    s.portionSize = current.pg ?? 0;
+    if (s.type === 'f') {
+      s.mode = isWholePortion(amount, s.portionSize) ? 'p' : 'g';
+      s.value = s.mode === 'p' ? amount / s.portionSize : amount;
+    }
+    s.refreshed = true;
   }
 
   handleAction(action: string, data: ActionData): boolean {
@@ -164,6 +218,9 @@ export class AmountSheet implements Sheet {
       case 'meal':
         this.readInput();
         s.meal = data.m as MealId;
+        break;
+      case 'refresh':
+        this.refresh();
         break;
       case 'saveamt':
         this.save();

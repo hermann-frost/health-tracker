@@ -1,6 +1,6 @@
 {
   "name": "health-tracker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Offline-first personal health tracker (nutrition, steps, sport, weight, blood pressure) for the iPhone home screen. All data stays on the device.",
   "type": "module",

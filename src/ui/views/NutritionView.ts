@@ -183,7 +183,7 @@ export class NutritionView implements View {
     const label = MEAL_LABELS[meal];
     const expanded = !this.ctx.store.data.prefs.collapsedMeals.includes(meal);
     const listId = `meal-${meal}`;
-    return html`<section class="meal"><div class="mh"><h2><button class="mt" data-act="meal" data-m="${meal}" aria-expanded="${String(expanded)}"${mealEntries.length ? html` aria-controls="${listId}"` : ''}>${ICONS.next}<span>${label}</span></button></h2>${mealEntries.length ? html`<span class="mk">${formatNumber(kcal)} kcal</span>` : ''}<button class="plus" data-act="add" data-m="${meal}" aria-label="${label}: hinzufügen">${ICONS.plus}</button></div>${
+    return html`<section class="meal"><div class="mh"><h2><button class="mt" data-act="toggleMeal" data-m="${meal}" aria-expanded="${String(expanded)}"${mealEntries.length ? html` aria-controls="${listId}"` : ''}>${ICONS.next}<span>${label}</span></button></h2>${mealEntries.length ? html`<span class="mk">${formatNumber(kcal)} kcal</span>` : ''}<button class="plus" data-act="add" data-m="${meal}" aria-label="${label}: hinzufügen">${ICONS.plus}</button></div>${
       mealEntries.length
         ? html`<ul class="list" id="${listId}"${expanded ? '' : html` hidden`}>${mealEntries.map((e) => {
             const n = entryNutrients(e);
@@ -399,7 +399,7 @@ export class NutritionView implements View {
       case 'add':
         ctx.sheets.open(new PickSheet(ctx, data.m as MealId));
         return true;
-      case 'meal':
+      case 'toggleMeal':
         this.toggleMeal(data.m as MealId);
         return true;
       case 'ent': {

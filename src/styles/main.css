@@ -1422,6 +1422,15 @@ textarea.mono {
   border-left: 3px solid var(--matrix);
 }
 
+.note .btn {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  background: var(--sheet);
+  font-size: 15px;
+}
+
 .hint {
   color: var(--mute);
   font-size: 14px;

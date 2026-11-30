@@ -279,3 +279,73 @@ test.describe('Ernährung · Mahlzeiten ein- und ausklappen', () => {
     );
   });
 });
+
+test.describe('Ernährung · Einträge nachträglich aktualisieren', () => {
+  test.beforeEach(async ({ app }) => {
+    await openTab(app, 'Ernährung');
+    await app.getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+    await createFood(app, { name: 'Butter', kcal: '741', fat: '83' });
+    await app.getByRole('button', { name: 'Tagebuch' }).click();
+    await logFood(app, 'Frühstück', 'butter', '20');
+  });
+
+  const editFood = async (app: Page, values: Record<string, string>) => {
+    await app.getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+    await app.locator('main .row', { hasText: 'Butter' }).click();
+    for (const [id, value] of Object.entries(values)) await sheet(app).locator(`#fe-${id}`).fill(value);
+    await sheet(app).getByRole('button', { name: 'Speichern' }).click();
+    await app.getByRole('button', { name: 'Tagebuch' }).click();
+  };
+  const openEntry = (app: Page) =>
+    app
+      .locator('.meal', { hasText: 'Frühstück' })
+      .getByRole('button', { name: /Butter/ })
+      .click();
+  const refreshButton = (app: Page) => sheet(app).getByRole('button', { name: 'Aktuelle Werte übernehmen' });
+
+  test('an entry keeps its values until you take over the changed food values', async ({ app }) => {
+    await editFood(app, { sf: '52' });
+    const figure = app.locator('.figs .macros > div', { hasText: /Fettsäuren/ });
+    await expect(figure.locator('.mv')).toHaveText('0 / 24 g'); // history is not changed silently
+
+    await openEntry(app);
+    await expect(sheet(app)).toContainText('wurde seit dem Eintragen geändert');
+    await refreshButton(app).click();
+    await expect(sheet(app).locator('#amtl')).toContainText('davon gesättigte Fettsäuren10,4 g');
+    await expect(sheet(app).locator('#amt')).toHaveValue('20'); // the amount stays the same
+    await sheet(app).getByRole('button', { name: 'Speichern' }).click();
+
+    await expect(figure.locator('.mv')).toHaveText('10 / 24 g');
+    const day = (await storedData(app)).days![TODAY] as {
+      entries: Array<{ q: number; per: { sf: number } }>;
+    };
+    expect(day.entries[0]!.q).toBe(20);
+    expect(day.entries[0]!.per.sf).toBeCloseTo(0.52);
+
+    await openEntry(app);
+    await expect(refreshButton(app)).toHaveCount(0);
+  });
+
+  test('closing without saving keeps the old values', async ({ app }) => {
+    await editFood(app, { sf: '52' });
+    await openEntry(app);
+    await refreshButton(app).click();
+    await sheet(app).getByRole('button', { name: 'Schließen' }).click();
+    const day = (await storedData(app)).days![TODAY] as { entries: Array<{ per: { sf: number } }> };
+    expect(day.entries[0]!.per.sf).toBe(0);
+  });
+
+  test('is not offered when nothing has changed or the food was deleted', async ({ app }) => {
+    await openEntry(app);
+    await expect(refreshButton(app)).toHaveCount(0);
+    await sheet(app).getByRole('button', { name: 'Schließen' }).click();
+
+    await app.getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+    await app.locator('main .row', { hasText: 'Butter' }).click();
+    await sheet(app).getByRole('button', { name: 'Löschen' }).click();
+    await sheet(app).getByRole('button', { name: 'Wirklich löschen?' }).click();
+    await app.getByRole('button', { name: 'Tagebuch' }).click();
+    await openEntry(app);
+    await expect(sheet(app)).not.toContainText('wurde seit dem Eintragen geändert');
+  });
+});

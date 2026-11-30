@@ -137,6 +137,7 @@ export interface DayLog {
 }
 
 export type FoodLibrary = Readonly<Record<string, Food>>;
+export type DishLibrary = Readonly<Record<string, Dish>>;
 
 export const MAX_NAME_LENGTH = 120;
 export const MAX_BRAND_LENGTH = 80;
@@ -216,6 +217,46 @@ export function isLogged(day: DayLog | undefined): boolean {
 
 export function waterOf(day: DayLog | undefined): number {
   return parseNumber(day?.w);
+}
+
+/** What a diary entry stores about its food or dish (everything except amount and meal). */
+export interface EntrySnapshot extends FoodIdentity {
+  per: Nutrients;
+  u: string;
+  pl?: string;
+  pg?: number;
+}
+
+/**
+ * The snapshot an entry would get if it were logged now, from the current values of its food or
+ * dish. Null if the food or dish no longer exists.
+ */
+export function currentSnapshot(
+  entry: Pick<DiaryEntry, 't' | 'ref'>,
+  foods: FoodLibrary,
+  dishes: DishLibrary,
+): EntrySnapshot | null {
+  if (entry.t === 'd') {
+    const dish = dishes[entry.ref];
+    return dish ? { name: dish.name, per: dishPerPortion(dish, foods), u: 'P' } : null;
+  }
+  const food = foods[entry.ref];
+  if (!food) return null;
+  const portion = food.pl && food.pg > 0 ? { pl: food.pl, pg: food.pg } : {};
+  return { ...identityOf(food), per: perGram(food), u: unitOf(food), ...portion };
+}
+
+/** True if a stored snapshot differs from the current one (values, name, brand, unit or portion). */
+export function isSnapshotOutdated(stored: EntrySnapshot, current: EntrySnapshot): boolean {
+  const differs = (a: number, b: number) => Math.abs(a - b) > 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  return (
+    stored.name !== current.name ||
+    (stored.brand ?? '') !== (current.brand ?? '') ||
+    stored.u !== current.u ||
+    (stored.pl ?? '') !== (current.pl ?? '') ||
+    (stored.pg ?? 0) !== (current.pg ?? 0) ||
+    NUTRIENT_KEYS.some((key) => differs(parseNumber(stored.per[key]), current.per[key]))
+  );
 }
 
 /** Energy implied by the macronutrients (EU factors: protein/carbs 4, fat 9, fibre 2 kcal/g). */
