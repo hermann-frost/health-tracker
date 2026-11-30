@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addNutrients,
+  type DayLog,
+  dayTotal,
+  type Dish,
+  dishPerPortion,
+  dishTotal,
+  energyFromNutrients,
+  entryNutrients,
+  type Food,
+  identityOf,
+  ingredientOf,
+  isLogged,
+  MAX_BRAND_LENGTH,
+  normalizeBrand,
+  isWholePortion,
+  mealForHour,
+  type Nutrients,
+  perGram,
+  portionCount,
+  scaleNutrients,
+  unitOf,
+  waterOf,
+  ZERO_NUTRIENTS,
+} from '../../../src/domain/nutrition';
+
+const food = (values: Partial<Food>): Food => ({
+  name: 'Test',
+  u: 'g',
+  k: 0,
+  f: 0,
+  c: 0,
+  s: 0,
+  b: 0,
+  p: 0,
+  og: false,
+  pl: '',
+  pg: 0,
+  ts: 0,
+  ...values,
+});
+
+const n = (values: Partial<Nutrients>): Nutrients => ({ ...ZERO_NUTRIENTS, ...values });
+
+describe('nutrient arithmetic', () => {
+  it('adds and scales', () => {
+    expect(addNutrients(n({ k: 100, p: 5 }), n({ k: 50, f: 2 }), 2)).toEqual(n({ k: 200, p: 5, f: 4 }));
+    expect(scaleNutrients(n({ k: 2, c: 0.5 }), 150)).toEqual(n({ k: 300, c: 75 }));
+    expect(scaleNutrients(undefined, 3)).toEqual(ZERO_NUTRIENTS);
+  });
+
+  it('computes values per gram; fruit & vegetables count 1:1', () => {
+    const apple = food({ k: 54, c: 11.4, s: 10.3, b: 2, p: 0.3, f: 0.4, og: true });
+    const perG = perGram(apple);
+    expect(perG.k).toBeCloseTo(0.54);
+    expect(perG.o).toBe(1);
+    expect(perGram(food({ k: 100 })).o).toBe(0);
+  });
+
+  it('computes energy from macronutrients with EU factors', () => {
+    expect(energyFromNutrients({ p: 10, c: 10, f: 10, b: 5 })).toBe(40 + 40 + 90 + 10);
+    expect(energyFromNutrients({ p: 10, c: 10, f: 10 })).toBe(170);
+  });
+
+  it('detects the unit', () => {
+    expect(unitOf({ u: 'ml' })).toBe('ml');
+    expect(unitOf({ u: 'kg' })).toBe('g');
+    expect(unitOf({})).toBe('g');
+  });
+});
+
+describe('food identity (name and brand)', () => {
+  it('normalises brands: trimmed, single spaces, limited length, none if empty', () => {
+    expect(normalizeBrand('  Arla   Foods ')).toBe('Arla Foods');
+    expect(normalizeBrand('')).toBeUndefined();
+    expect(normalizeBrand('   ')).toBeUndefined();
+    expect(normalizeBrand(undefined)).toBeUndefined();
+    expect(normalizeBrand('x'.repeat(200))).toHaveLength(MAX_BRAND_LENGTH);
+  });
+
+  it('takes a snapshot of name and brand, leaving out an empty brand', () => {
+    expect(identityOf(food({ name: 'Skyr natur', brand: ' Arla ' }))).toEqual({
+      name: 'Skyr natur',
+      brand: 'Arla',
+    });
+    expect(identityOf(food({ name: 'Apfel', brand: '' }))).toEqual({ name: 'Apfel' });
+    expect(identityOf(food({ name: 'Apfel' }))).not.toHaveProperty('brand');
+  });
+
+  it('builds dish ingredients with identity, unit and values per gram', () => {
+    const oats = food({ name: 'Haferflocken', brand: 'Kölln', k: 372, p: 13.5 });
+    const item = ingredientOf('f1', oats, 80);
+    expect(item).toMatchObject({ id: 'f1', name: 'Haferflocken', brand: 'Kölln', g: 80, u: 'g' });
+    expect(item.per.k).toBeCloseTo(3.72);
+    expect(ingredientOf('f2', food({ name: 'Milch', u: 'ml' }), 200)).not.toHaveProperty('brand');
+  });
+});
+
+describe('dishes', () => {
+  const foods = { rice: food({ k: 350, c: 78, p: 7 }), chicken: food({ k: 110, p: 23, f: 1.5 }) };
+  const dish: Dish = {
+    name: 'Bowl',
+    n: 2,
+    ts: 0,
+    items: [
+      { id: 'rice', name: 'Reis', g: 200, u: 'g', per: n({}) },
+      { id: 'chicken', name: 'Huhn', g: 300, u: 'g', per: n({}) },
+      { id: 'deleted', name: 'Soße', g: 50, u: 'g', per: n({ k: 2, f: 0.1 }) },
+    ],
+  };
+
+  it('uses current food values and the snapshot for deleted foods', () => {
+    const total = dishTotal(dish, foods);
+    expect(total.k).toBeCloseTo(700 + 330 + 100);
+    expect(total.p).toBeCloseTo(14 + 69);
+    expect(total.f).toBeCloseTo(4.5 + 5);
+  });
+
+  it('divides by the number of portions (at least 1)', () => {
+    expect(dishPerPortion(dish, foods).k).toBeCloseTo(565);
+    expect(portionCount({ n: 0 })).toBe(1);
+    expect(portionCount({ n: 3 })).toBe(3);
+  });
+});
+
+describe('diary', () => {
+  const day: DayLog = {
+    date: '2026-11-30',
+    w: 750,
+    entries: [
+      { id: 'e1', t: 'f', ref: 'a', name: 'Apfel', q: 150, u: 'g', per: n({ k: 0.54, o: 1 }), m: 'b' },
+      { id: 'e2', t: 'd', ref: 'd', name: 'Bowl', q: 1.5, u: 'P', per: n({ k: 400, p: 30 }), m: 'l' },
+    ],
+  };
+
+  it('sums the day', () => {
+    const total = dayTotal(day);
+    expect(total.k).toBeCloseTo(81 + 600);
+    expect(total.p).toBeCloseTo(45);
+    expect(total.o).toBeCloseTo(150);
+    expect(entryNutrients(day.entries[1]!).k).toBe(600);
+  });
+
+  it('handles missing days', () => {
+    expect(dayTotal(undefined)).toEqual(ZERO_NUTRIENTS);
+    expect(isLogged(undefined)).toBe(false);
+    expect(isLogged(day)).toBe(true);
+    expect(waterOf(day)).toBe(750);
+    expect(waterOf(undefined)).toBe(0);
+  });
+
+  it('suggests the meal for the hour', () => {
+    expect(mealForHour(7)).toBe('b');
+    expect(mealForHour(12)).toBe('l');
+    expect(mealForHour(15)).toBe('s');
+    expect(mealForHour(19)).toBe('d');
+    expect(mealForHour(23)).toBe('s');
+  });
+
+  it('recognises whole portions in quarter steps', () => {
+    expect(isWholePortion(150, 150)).toBe(true);
+    expect(isWholePortion(75, 150)).toBe(true);
+    expect(isWholePortion(100, 150)).toBe(false);
+    expect(isWholePortion(100, 0)).toBe(false);
+  });
+});

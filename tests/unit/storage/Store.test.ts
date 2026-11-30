@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_GOALS } from '../../../src/domain/goals';
+import { LEGACY_STORAGE_KEYS, STORAGE_KEY } from '../../../src/storage/schema';
+import { type KeyValueStorage, Store } from '../../../src/storage/Store';
+
+class MemoryStorage implements KeyValueStorage {
+  readonly items = new Map<string, string>();
+  failWrites = false;
+  getItem(key: string): string | null {
+    return this.items.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    if (this.failWrites) throw new DOMException('quota', 'QuotaExceededError');
+    this.items.set(key, value);
+  }
+}
+
+const weight = { date: '2026-11-30', time: '07:00', kg: 82.4, note: '' };
+
+describe('Store', () => {
+  it('starts empty and persists every change as JSON', () => {
+    const storage = new MemoryStorage();
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.weights).toEqual({});
+    expect(store.put('weights', 'k1', weight)).toBe(true);
+    expect(JSON.parse(storage.getItem(STORAGE_KEY)!).weights).toEqual({ k1: weight });
+  });
+
+  it('loads what it saved', () => {
+    const storage = new MemoryStorage();
+    const first = new Store(storage);
+    first.load();
+    first.put('steps', '2026-11-30', 8421);
+    first.setGoals({ ...DEFAULT_GOALS, k: 1900 });
+    const second = new Store(storage);
+    second.load();
+    expect(second.data.steps).toEqual({ '2026-11-30': 8421 });
+    expect(second.data.goals.k).toBe(1900);
+  });
+
+  it('migrates data from the legacy key once', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(LEGACY_STORAGE_KEYS[0]!, JSON.stringify({ steps: { '2026-11-01': 5000 } }));
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.steps).toEqual({ '2026-11-01': 5000 });
+    expect(storage.getItem(STORAGE_KEY)).not.toBeNull();
+    expect(storage.getItem(LEGACY_STORAGE_KEYS[0]!)).not.toBeNull(); // kept as a safety copy
+  });
+
+  it('prefers the current key over legacy data', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ steps: { '2026-11-30': 1 } }));
+    storage.setItem(LEGACY_STORAGE_KEYS[0]!, JSON.stringify({ steps: { '2026-11-01': 2 } }));
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.steps).toEqual({ '2026-11-30': 1 });
+  });
+
+  it('removes records and batches changes into one write', () => {
+    const storage = new MemoryStorage();
+    const spy = vi.spyOn(storage, 'setItem');
+    const store = new Store(storage);
+    store.load();
+    store.batch((data) => {
+      data.steps['2026-11-29'] = 1;
+      data.steps['2026-11-30'] = 2;
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    store.remove('steps', '2026-11-29');
+    expect(store.data.steps).toEqual({ '2026-11-30': 2 });
+  });
+
+  it('reports write errors and keeps working in memory', () => {
+    const storage = new MemoryStorage();
+    const store = new Store(storage);
+    store.load();
+    const onError = vi.fn();
+    store.onPersistError = onError;
+    storage.failWrites = true;
+    expect(store.put('weights', 'k1', weight)).toBe(false);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(store.isPersistent).toBe(false);
+    expect(store.data.weights.k1).toEqual(weight);
+  });
+
+  it('keeps a copy of unreadable data instead of overwriting it', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, '{not json');
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.foods).toEqual({});
+    expect(storage.getItem(`${STORAGE_KEY}-unreadable`)).toBe('{not json');
+    store.put('steps', '2026-11-30', 1);
+    expect(storage.getItem(`${STORAGE_KEY}-unreadable`)).toBe('{not json');
+  });
+
+  it('works in memory without storage', () => {
+    const noStorage = new Store(null);
+    noStorage.load();
+    expect(noStorage.isPersistent).toBe(false);
+    expect(noStorage.setPrefs({ ...noStorage.data.prefs, bp: false })).toBe(false);
+  });
+});
