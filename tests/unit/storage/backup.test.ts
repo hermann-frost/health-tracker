@@ -5,19 +5,21 @@ import { applyBackup, BACKUP_APP_ID, createBackup, parseBackup } from '../../../
 import { type AppData, createEmptyData, DATA_FORMAT_VERSION } from '../../../src/storage/schema';
 import { Store } from '../../../src/storage/Store';
 
-const APPLE_PER_GRAM = { k: 0.54, f: 0.004, c: 0.114, s: 0.103, b: 0.02, p: 0.003, o: 1 };
-const SKYR_PER_GRAM = { k: 0.63, f: 0.002, c: 0.04, s: 0.04, b: 0, p: 0.11, o: 0 };
+const APPLE_PER_GRAM = { k: 0.54, f: 0.004, sf: 0.001, c: 0.114, s: 0.103, b: 0.02, p: 0.003, o: 1 };
+const SKYR_PER_GRAM = { k: 0.63, f: 0.002, sf: 0.001, c: 0.04, s: 0.04, b: 0, p: 0.11, o: 0 };
 
 /** One record of every kind, including a branded food and its snapshots. */
 function sampleData(): AppData {
   const data = createEmptyData();
   data.goals.k = 1900;
   data.prefs.bp = false;
+  data.prefs.collapsedMeals = ['l'];
   data.foods.f1 = {
     name: 'Apfel',
     u: 'g',
     k: 54,
     f: 0.4,
+    sf: 0.1,
     c: 11.4,
     s: 10.3,
     b: 2,
@@ -33,6 +35,7 @@ function sampleData(): AppData {
     u: 'g',
     k: 63,
     f: 0.2,
+    sf: 0.1,
     c: 4,
     s: 4,
     b: 0,
@@ -121,6 +124,30 @@ describe('parseBackup', () => {
     expect(parseBackup('{oops')).toEqual({ ok: false, error: 'invalidJson' });
     expect(parseBackup('[1,2]')).toEqual({ ok: false, error: 'invalidFormat' });
     expect(parseBackup('{"hello":"world"}')).toEqual({ ok: false, error: 'invalidFormat' });
+  });
+
+  it('migrates backups of earlier versions: saturated fat starts at 0', () => {
+    const version3 = {
+      app: 'health-tracker',
+      v: 3,
+      foods: { f1: { name: 'Skyr natur', k: 63, f: 0.2, c: 4, s: 4, p: 11 } },
+      days: {
+        '2026-11-30': {
+          entries: [{ id: 'e1', ref: 'f1', name: 'Skyr natur', q: 100, per: { k: 0.63, f: 0.002 } }],
+        },
+      },
+    };
+    const parsed = parseBackup(JSON.stringify(version3));
+    if (!parsed.ok) throw new Error('expected ok');
+    expect(parsed.content.foods!.f1).toMatchObject({ k: 63, f: 0.2, sf: 0 });
+    expect(parsed.content.days!['2026-11-30']!.entries[0]!.per).toMatchObject({ k: 0.63, sf: 0 });
+  });
+
+  it('rejects backups of a newer app version', () => {
+    expect(parseBackup(JSON.stringify({ v: DATA_FORMAT_VERSION + 1, steps: {} }))).toEqual({
+      ok: false,
+      error: 'newerVersion',
+    });
   });
 
   it('accepts backups of the earlier single-file app (no app id)', () => {
@@ -251,6 +278,12 @@ describe('parseBackup', () => {
     const [skyr, apple] = days!['2026-11-30']!.entries;
     expect(skyr!.brand).toBe('Arla');
     expect(apple).not.toHaveProperty('brand');
+  });
+
+  it('keeps only valid collapsed meals', () => {
+    const parsed = parseBackup(JSON.stringify({ prefs: { collapsedMeals: ['s', 'x', 'b'] } }));
+    if (!parsed.ok) throw new Error('expected ok');
+    expect(parsed.content.prefs!.collapsedMeals).toEqual(['b', 's']);
   });
 
   it('clamps goals and limits text length', () => {

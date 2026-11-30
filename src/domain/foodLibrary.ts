@@ -6,7 +6,10 @@ import { parseNumber, toInputValue } from '../core/format';
 import {
   energyFromNutrients,
   type Food,
+  FOOD_NUTRIENT_KEYS,
   type FoodIdentity,
+  type FoodNutrientKey,
+  type FoodNutrients,
   type FoodLibrary,
   identityOf,
   MAX_NAME_LENGTH,
@@ -88,10 +91,8 @@ export function knownBrands(foods: FoodLibrary): string[] {
 
 // ---------- Form input ----------
 
-type NutrientField = 'k' | 'f' | 'c' | 's' | 'b' | 'p';
-
 /** Raw values of the food form, as typed (decimal comma allowed, empty = 0). */
-export interface FoodInput extends Record<NutrientField | 'pg', string> {
+export interface FoodInput extends Record<FoodNutrientKey | 'pg', string> {
   name: string;
   brand: string;
   u: Unit;
@@ -106,48 +107,38 @@ export const EMPTY_FOOD_INPUT: Readonly<FoodInput> = Object.freeze({
   u: 'g',
   og: false,
   pl: '',
-  k: '',
-  f: '',
-  c: '',
-  s: '',
-  b: '',
-  p: '',
   pg: '',
+  ...(Object.fromEntries(FOOD_NUTRIENT_KEYS.map((key) => [key, ''])) as Record<FoodNutrientKey, string>),
 });
 
 /** Form values for editing an existing food. */
 export function inputFromFood(food: Food): FoodInput {
-  return {
+  const input: FoodInput = {
+    ...EMPTY_FOOD_INPUT,
     name: food.name,
     brand: food.brand ?? '',
     u: unitOf(food),
     og: food.og,
     pl: food.pl,
-    k: toInputValue(food.k),
-    f: toInputValue(food.f),
-    c: toInputValue(food.c),
-    s: toInputValue(food.s),
-    b: toInputValue(food.b),
-    p: toInputValue(food.p),
     pg: food.pg > 0 ? toInputValue(food.pg) : '',
   };
+  for (const key of FOOD_NUTRIENT_KEYS) input[key] = toInputValue(food[key]);
+  return input;
 }
 
 export type FoodInputResult = { ok: true; food: Food } | { ok: false; error: 'nameMissing' };
 
 /**
- * Builds a food from form input. Energy is computed from the macronutrients if left empty;
- * a portion is only kept if it has both a name and a size.
+ * Builds a food from form input. Empty values count as 0; energy is computed from the
+ * macronutrients if left empty; a portion is only kept if it has both a name and a size.
  */
 export function foodFromInput(input: FoodInput, now: number): FoodInputResult {
   const name = input.name.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME_LENGTH);
   if (!name) return { ok: false, error: 'nameMissing' };
-  const [f, c, s, b, p] = (['f', 'c', 's', 'b', 'p'] as const).map((key) =>
-    Math.max(0, parseNumber(input[key])),
-  );
-  const k = input.k.trim()
-    ? Math.max(0, parseNumber(input.k))
-    : Math.round(energyFromNutrients({ p: p!, c: c!, f: f!, b: b! }));
+  const values = Object.fromEntries(
+    FOOD_NUTRIENT_KEYS.map((key) => [key, Math.max(0, parseNumber(input[key]))]),
+  ) as unknown as FoodNutrients;
+  if (!input.k.trim()) values.k = Math.round(energyFromNutrients(values));
   const portionName = input.pl.trim();
   const portionSize = parseNumber(input.pg);
   const hasPortion = Boolean(portionName) && portionSize > 0;
@@ -156,12 +147,7 @@ export function foodFromInput(input: FoodInput, now: number): FoodInputResult {
     food: {
       ...identityOf({ name, brand: input.brand }),
       u: input.u,
-      k,
-      f: f!,
-      c: c!,
-      s: s!,
-      b: b!,
-      p: p!,
+      ...values,
       og: input.og,
       pl: hasPortion ? portionName : '',
       pg: hasPortion ? portionSize : 0,
@@ -172,20 +158,23 @@ export function foodFromInput(input: FoodInput, now: number): FoodInputResult {
 
 export type FoodValueCheck =
   | { kind: 'ok' }
+  | { kind: 'saturatedExceedsFat' }
   | { kind: 'sugarExceedsCarbs' }
   | { kind: 'kcalFromMacros'; kcal: number }
   | { kind: 'kcalMismatch'; kcal: number };
 
-/** Plausibility check of the nutrient values while typing (per 100 g/ml). */
-export function checkFoodValues(input: Readonly<Record<NutrientField, unknown>>): FoodValueCheck {
-  const p = parseNumber(input.p);
-  const c = parseNumber(input.c);
-  const f = parseNumber(input.f);
-  const b = parseNumber(input.b);
-  const s = parseNumber(input.s);
-  const kcal = energyFromNutrients({ p, c, f, b });
+/**
+ * Plausibility check of the nutrient values while typing (per 100 g/ml): parts cannot exceed
+ * their whole (saturated fat ≤ fat, sugar ≤ carbohydrates), and energy should match the macros.
+ */
+export function checkFoodValues(input: Readonly<Record<FoodNutrientKey, unknown>>): FoodValueCheck {
+  const [p, c, f, b, s, sf] = (['p', 'c', 'f', 'b', 's', 'sf'] as const).map((key) =>
+    parseNumber(input[key]),
+  );
+  const kcal = energyFromNutrients({ p: p!, c: c!, f: f!, b: b! });
   const kcalText = String(input.k ?? '').trim();
-  if (s > c && c > 0) return { kind: 'sugarExceedsCarbs' };
+  if (sf! > f! && f! > 0) return { kind: 'saturatedExceedsFat' };
+  if (s! > c! && c! > 0) return { kind: 'sugarExceedsCarbs' };
   if (!kcalText && kcal > 0) return { kind: 'kcalFromMacros', kcal };
   const k = parseNumber(kcalText);
   if (kcalText && kcal > 0 && Math.abs(kcal - k) / Math.max(1, k) > 0.15)

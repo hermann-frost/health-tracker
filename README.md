@@ -60,7 +60,8 @@ src/
   core/            Generic helpers without app knowledge: dates, number formatting, safe HTML, ids, math
   domain/          Business logic, pure functions: nutrition model, food library (form input, search,
                    duplicates), steps, sport, weight, blood pressure, goals, date ranges and chart buckets
-  storage/         Data model (schema), Store (localStorage persistence), backup export/import
+  storage/         Data model (schema), format migrations, Store (localStorage persistence),
+                   backup export/import
   platform/        Browser and iOS integration: share sheet, clipboard, service worker registration,
                    iOS keyboard workaround
   ui/
@@ -98,15 +99,16 @@ are plain SVG drawn at real pixel size by pure functions ([`src/ui/charts/render
 
 ## Data format
 
-One JSON document, format version 3 ([`src/storage/schema.ts`](src/storage/schema.ts)):
+One JSON document with its format version in `v` ([`src/storage/schema.ts`](src/storage/schema.ts)):
 
 ```jsonc
 {
-  "goals": { "k": 2200, "p": 140, "c": 240, "f": 70, "s": 50, "b": 30, "o": 550, "w": 1500,
+  "v": 4,
+  "goals": { "k": 2200, "p": 140, "c": 240, "f": 70, "sf": 24, "s": 50, "b": 30, "o": 550, "w": 1500,
              "steps": 8000, "sportMin": 150, "height": 0, "wGoal": 0 },
-  "prefs": { "nut": true, "steps": true, "sport": true, "weight": true, "bp": true },
-  "foods":    { "<id>": { "name": "Skyr natur", "brand": "Arla", "u": "g", "k": 63, "f": 0.2, "c": 4, "s": 4, "b": 0,
-                          "p": 11, "og": false, "pl": "Becher", "pg": 450, "ts": 1764500000000 } },
+  "prefs": { "nut": true, "steps": true, "sport": true, "weight": true, "bp": true, "collapsedMeals": ["b"] },
+  "foods":    { "<id>": { "name": "Skyr natur", "brand": "Arla", "u": "g", "k": 63, "f": 0.2, "sf": 0.1, "c": 4, "s": 4,
+                          "b": 0, "p": 11, "og": false, "pl": "Becher", "pg": 450, "ts": 1764500000000 } },
   "dishes":   { "<id>": { "name": "…", "n": 2, "items": [{ "id": "<food id>", "name": "…", "brand": "…", "g": 200, "u": "g", "per": { … } }] } },
   "days":     { "2026-11-30": { "date": "2026-11-30", "w": 750, "entries": [ … ] } },
   "steps":    { "2026-11-30": 8421 },
@@ -117,8 +119,9 @@ One JSON document, format version 3 ([`src/storage/schema.ts`](src/storage/schem
 ```
 
 Nutrient keys are short for compactness and compatibility with existing backups: `k` kcal, `f` fat,
-`c` carbohydrates, `s` sugar, `b` fibre, `p` protein, `o` fruit & vegetables (g). Food values are
-per 100 g/ml.
+`sf` saturated fat (part of fat), `c` carbohydrates, `s` sugar (part of carbohydrates), `b` fibre,
+`p` protein, `o` fruit & vegetables (g). Food values are per 100 g/ml. `prefs.collapsedMeals` lists
+the meals collapsed in the diary (`b` breakfast, `l` lunch, `d` dinner, `s` snacks).
 
 A food is identified by its **name and optional brand** (`brand` is left out when empty), so the
 library can hold "Skyr natur" from two dairies, but not the same food twice. Search matches name and
@@ -131,12 +134,28 @@ per web app, which lasts many years. If a write ever fails, the app shows a mess
 working in memory, and stored data that cannot be read is kept under `health-tracker-v1-unreadable`
 instead of being overwritten. Moving to IndexedDB would be the next step if that limit ever matters.
 
-**Backup** ("Einstellungen → Backup sichern") is the same document plus `app`, `v` and
-`exportedAt`, saved as **one** file `health-backup-YYYY-MM-DD.json`. Only the file is passed to the
-iOS share sheet (no title or text), otherwise iOS saves an additional text file. Import validates
+### Format versions and migrations
+
+Every change to the shape of the data bumps `DATA_FORMAT_VERSION` and adds one step to
+[`src/storage/migrations.ts`](src/storage/migrations.ts) that upgrades documents of the previous
+version (e.g. version 4: every existing food, dish ingredient and diary entry gets `sf: 0`). The
+store runs the steps when the app starts and writes the upgraded data back immediately; backup
+import runs them before validating. The rest of the app only ever sees the current format, so it
+needs no fallbacks for old data. Documents without `v` are treated as version 3 (data from app
+version 0.1.0 and the earlier single-file app). Data from a newer app version is never overwritten:
+the store keeps a copy under `health-tracker-v1-v<version>`, and backup import refuses it.
+
+To change the format: bump `DATA_FORMAT_VERSION`, add a migration step, adapt the types and the
+backup sanitisers, and add tests (`tests/unit/storage/migrations.test.ts` checks that the steps
+form a gapless chain up to the current version; `tests/e2e/migration.spec.ts` starts the app with
+data in the previous format).
+
+**Backup** ("Einstellungen → Backup sichern") is the same document plus `app` and `exportedAt`,
+saved as **one** file `health-backup-YYYY-MM-DD.json`. Only the file is passed to the iOS share
+sheet (no title or text), otherwise iOS saves an additional text file. Import migrates, validates
 and sanitises every record ([`src/storage/backup.ts`](src/storage/backup.ts)) and merges it: records
-with the same id are replaced, others are kept. Backups of the earlier single-file version are
-accepted, and data under the old storage key is migrated on first start.
+with the same id are replaced, others are kept. Backups of earlier versions and of the single-file
+app are accepted, and data under the old storage key is taken over on first start.
 
 ## Steps from Apple Health
 
@@ -157,8 +176,8 @@ The parser ([`src/domain/steps.ts`](src/domain/steps.ts)) also accepts lines lik
   time zone so date logic (including daylight saving time) is deterministic.
 - **End-to-end tests** (Playwright, `tests/e2e/`) run the production build in an iPhone-sized WebKit
   (`iphone-webkit`) and an Android-sized Chromium (`mobile-chromium`) with a fixed date. They cover
-  the main flows of every area, backup export (exactly one file) and import, the privacy guarantees
-  and offline use. Run a single project with `npx playwright test --project=iphone-webkit`.
+  the main flows of every area, backup export (exactly one file) and import, upgrading data stored
+  by the previous version, the privacy guarantees and offline use. Run a single project with `npx playwright test --project=iphone-webkit`.
 
 Things that need a real iPhone and are checked by hand: installing to the home screen, the share
 sheet, the Shortcut import and the iOS 26 keyboard workaround

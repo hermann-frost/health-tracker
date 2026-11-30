@@ -225,7 +225,11 @@ export class AmountSheet implements Sheet {
     const index = s.editId ? entries.findIndex((e) => e.id === s.editId) : -1;
     if (index >= 0) entries[index] = entry;
     else entries.push(entry);
-    ctx.store.put('days', day, { ...existing, date: day, entries });
+    ctx.store.batch((data) => {
+      data.days[day] = { ...existing, date: day, entries };
+      // Show the meal the entry went into, also if it was collapsed.
+      data.prefs.collapsedMeals = data.prefs.collapsedMeals.filter((meal) => meal !== entry.m);
+    });
     ctx.sheets.close();
     ctx.render();
     ctx.toast(s.editId ? 'Gespeichert' : `${s.identity.name} hinzugefügt`);

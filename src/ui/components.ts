@@ -57,6 +57,7 @@ export function nutritionLabel(n: Nutrients, heading: string): SafeHtml {
   return html`<div class="lh"><b>Nährwerte</b><span>${heading}</span></div>
     <div class="r big"><span>Energie</span><span>${formatNumber(n.k)} kcal</span></div>
     <div class="r"><span>${dot('f')}Fett</span><span>${formatNumber(n.f, 1)} g</span></div>
+    <div class="r in"><span>davon gesättigte Fettsäuren</span><span>${formatNumber(n.sf, 1)} g</span></div>
     <div class="r"><span>${dot('c')}Kohlenhydrate</span><span>${formatNumber(n.c, 1)} g</span></div>
     <div class="r in"><span>davon Zucker</span><span>${formatNumber(n.s, 1)} g</span></div>
     <div class="r"><span>${dot('fib')}Ballaststoffe</span><span>${formatNumber(n.b, 1)} g</span></div>

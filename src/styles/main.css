@@ -967,7 +967,8 @@ textarea.mono {
 }
 
 .water {
-  padding: 8px 0 14px;
+  padding: 0 0 16px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1040,6 +1041,11 @@ textarea.mono {
 
 .macros + .macros {
   margin-top: 16px;
+}
+
+/* Rows with two figures: upper limits (sugar, saturated fat) and minimums (fibre, fruit & vegetables) */
+.macros.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .figs {
@@ -1134,6 +1140,36 @@ textarea.mono {
   margin: 0;
   font-weight: 650;
   flex: 1;
+}
+
+/* Meal title: toggles the list of entries */
+.mt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.mt svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--mute);
+  transition: transform 0.15s ease;
+}
+
+.mt[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.list[hidden] {
+  display: none;
 }
 
 .mk {
@@ -1596,5 +1632,9 @@ details.imp {
 @media (prefers-reduced-motion: reduce) {
   .panel {
     animation: none;
+  }
+
+  .mt svg {
+    transition: none;
   }
 }

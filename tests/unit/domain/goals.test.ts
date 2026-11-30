@@ -9,7 +9,15 @@ describe('goals', () => {
     expect(goalValue({ k: 1800 }, 'k')).toBe(1800);
   });
 
-  it('allows 0 for optional goals', () => {
+  it('limits saturated fat to 10 % of the default energy (WHO)', () => {
+    expect(DEFAULT_GOALS.sf).toBe(24);
+    expect((DEFAULT_GOALS.sf * 9) / DEFAULT_GOALS.k).toBeLessThanOrEqual(0.1);
+  });
+
+  it('allows 0 for optional goals and limits', () => {
+    expect(goalValue({ sf: 0 }, 'sf')).toBe(0);
+    expect(goalValue({ s: 0 }, 's')).toBe(0);
+    expect(goalValue({}, 'sf')).toBe(DEFAULT_GOALS.sf);
     expect(goalValue({ height: 0 }, 'height')).toBe(0);
     expect(goalValue({ wGoal: 0 }, 'wGoal')).toBe(0);
   });

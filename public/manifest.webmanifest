@@ -1,6 +1,6 @@
 {
-  "name": "Gesundheit",
-  "short_name": "Gesundheit",
+  "name": "Health Tracker",
+  "short_name": "Health Tracker",
   "description": "Persönliches Gesundheitstagebuch: Ernährung, Schritte, Sport, Gewicht und Blutdruck. Alle Daten bleiben auf dem Gerät.",
   "lang": "de",
   "start_url": "./",

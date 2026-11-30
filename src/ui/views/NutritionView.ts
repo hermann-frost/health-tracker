@@ -18,6 +18,7 @@ import {
   type DiaryEntry,
   isLogged,
   MEAL_IDS,
+  type MealId,
   type Nutrients,
   portionCount,
   unitOf,
@@ -25,6 +26,7 @@ import {
 } from '../../domain/nutrition';
 import { matchesSearch, sortedByName } from '../../domain/foodLibrary';
 import { bucketize, resolveRange } from '../../domain/ranges';
+import { normalizeMealList } from '../../storage/schema';
 import { brandPrefix, emptyState, fruitVegDot, rangePicker, statsGrid, type Stat } from '../components';
 import { ICONS } from '../icons';
 import { MEAL_LABELS } from '../labels';
@@ -50,7 +52,11 @@ const METRICS: ReadonlyArray<[NutritionMetric, string]> = [
   ['o', 'Obst & Gemüse'],
   ['b', 'Ballaststoffe'],
   ['s', 'Zucker'],
+  ['sf', 'Ges. Fettsäuren'],
 ];
+
+/** Metrics with an upper limit instead of a target to reach. */
+const LIMIT_METRICS: ReadonlySet<NutritionMetric> = new Set<NutritionMetric>(['k', 's', 'sf']);
 
 /** Nutrition: diary for a day, trend charts, food library and dishes. */
 export class NutritionView implements View {
@@ -93,10 +99,11 @@ export class NutritionView implements View {
     const showWeekday = day === today || day === addDays(today, -1);
     return html`<div class="dayhead"><div><b>${this.dayTitle(day, today)}</b> <span>${fromDateKey(day).toLocaleDateString('de-DE', { weekday: showWeekday ? 'long' : undefined, day: 'numeric', month: 'long' })}</span></div>${day !== today ? html`<button class="pill lite" data-act="today">Zu heute</button>` : ''}</div>
       ${this.weekStrip(day, today, kcalGoal)}
-      ${this.waterBand(data.days[day])}
       <section><div class="ring">${this.ring(total, kcalGoal)}<div class="mid"><strong class="${rest < 0 ? 'warn' : ''}">${formatNumber(Math.abs(rest))}</strong><span>${rest < 0 ? 'kcal über dem Ziel' : 'kcal übrig'}</span><small>${formatNumber(total.k)} von ${formatNumber(kcalGoal)} kcal</small></div></div></section>
+      ${this.waterBand(data.days[day])}
       <section class="figs"><div class="macros">${this.figure('Protein', 'Protein', 'p', total.p, ctx.goal('p'))}${this.figure('Kohlenhydrate', 'KH', 'c', total.c, ctx.goal('c'))}${this.figure('Fett', 'Fett', 'f', total.f, ctx.goal('f'))}</div>
-      <div class="macros">${this.figure('Zucker', 'Zucker', 'ink', total.s, ctx.goal('s'), true)}${this.figure('Ballaststoffe', 'Ballastst.', 'fib', total.b, ctx.goal('b'))}${this.figure('Obst & Gemüse', 'Obst & Gem.', 'veg', total.o, ctx.goal('o'))}</div></section>
+      <div class="macros two">${this.figure('Zucker', 'Zucker', 'ink', total.s, ctx.goal('s'), true)}${this.figure('Gesättigte Fettsäuren', 'Ges. Fettsäuren', 'ink', total.sf, ctx.goal('sf'), true)}</div>
+      <div class="macros two">${this.figure('Ballaststoffe', 'Ballaststoffe', 'fib', total.b, ctx.goal('b'))}${this.figure('Obst & Gemüse', 'Obst & Gemüse', 'veg', total.o, ctx.goal('o'))}</div></section>
       ${libraryEmpty && !entries.length ? html`<div class="empty"><h3>Leg los mit deinen Lebensmitteln</h3><p>Trag ein, was du isst, mit den Nährwerten pro 100 g von der Verpackung. Daraus kannst du auch Gerichte bauen.</p><div class="acts"><button class="btn pri" data-act="newfood">Lebensmittel anlegen</button><button class="btn" data-act="seed">Beispiele laden</button></div></div>` : ''}
       ${MEAL_IDS.map((meal) => this.mealSection(meal, entries))}`;
   }
@@ -169,18 +176,30 @@ export class NutritionView implements View {
     return html`<div><div class="ml"><i style="background:var(--${color})"></i><span class="long">${label}</span><span class="short">${shortLabel}</span></div><div class="mv${over ? ' warn' : ''}">${formatNumber(value)}<small> / ${formatNumber(goal)} g</small></div><div class="bar"><span style="width:${width.toFixed(1)}%;background:var(--${over ? 'warn' : color})"></span></div></div>`;
   }
 
-  private mealSection(meal: (typeof MEAL_IDS)[number], entries: readonly DiaryEntry[]): SafeHtml {
+  /** One meal of the diary; the list of entries can be collapsed (remembered in the preferences). */
+  private mealSection(meal: MealId, entries: readonly DiaryEntry[]): SafeHtml {
     const mealEntries = entries.filter((e) => (e.m || 's') === meal);
     const kcal = mealEntries.reduce((a, e) => a + entryNutrients(e).k, 0);
     const label = MEAL_LABELS[meal];
-    return html`<section class="meal"><div class="mh"><h2>${label}</h2>${mealEntries.length ? html`<span class="mk">${formatNumber(kcal)} kcal</span>` : ''}<button class="plus" data-act="add" data-m="${meal}" aria-label="${label}: hinzufügen">${ICONS.plus}</button></div>${
+    const expanded = !this.ctx.store.data.prefs.collapsedMeals.includes(meal);
+    const listId = `meal-${meal}`;
+    return html`<section class="meal"><div class="mh"><h2><button class="mt" data-act="meal" data-m="${meal}" aria-expanded="${String(expanded)}"${mealEntries.length ? html` aria-controls="${listId}"` : ''}>${ICONS.next}<span>${label}</span></button></h2>${mealEntries.length ? html`<span class="mk">${formatNumber(kcal)} kcal</span>` : ''}<button class="plus" data-act="add" data-m="${meal}" aria-label="${label}: hinzufügen">${ICONS.plus}</button></div>${
       mealEntries.length
-        ? html`<ul class="list">${mealEntries.map((e) => {
+        ? html`<ul class="list" id="${listId}"${expanded ? '' : html` hidden`}>${mealEntries.map((e) => {
             const n = entryNutrients(e);
             return html`<li><button class="row" data-act="ent" data-id="${e.id}"><span class="rn">${fruitVegDot(n.o > 0)}${e.name}</span><span class="rs">${brandPrefix(e.brand)}<span class="nw">${entryAmountText(e)}</span> · <span class="nw">${macroLine(n)}</span></span><span class="rk">${formatNumber(n.k)}<small> kcal</small></span></button></li>`;
           })}</ul>`
         : ''
     }</section>`;
+  }
+
+  private toggleMeal(meal: MealId): void {
+    const { prefs } = this.ctx.store.data;
+    const collapsed = prefs.collapsedMeals.includes(meal)
+      ? prefs.collapsedMeals.filter((m) => m !== meal)
+      : normalizeMealList([...prefs.collapsedMeals, meal]);
+    this.ctx.store.setPrefs({ ...prefs, collapsedMeals: collapsed });
+    this.ctx.render();
   }
 
   // ---------- Trend ----------
@@ -266,11 +285,12 @@ export class NutritionView implements View {
         o: ['g', ctx.goal('o'), 'var(--veg)', 0],
         b: ['g', ctx.goal('b'), 'var(--fib)', 0],
         s: ['g', ctx.goal('s'), 'var(--ink)', 0],
+        sf: ['g', ctx.goal('sf'), 'var(--ink)', 0],
       };
       const [u, goal, color, decimals] = meta[metric];
       const title = METRICS.find(([k]) => k === metric)![1];
       const values = buckets.map((b) => bucketValue(b.days, key));
-      const isLimit = metric === 's' || metric === 'k';
+      const isLimit = LIMIT_METRICS.has(metric);
       const hits = logged.filter((d) => (isLimit ? value(d, key) <= goal : value(d, key) >= goal)).length;
       const best = logged.reduce<DateKey | null>(
         (a, d) => (a === null || value(d, key) > value(a, key) ? d : a),
@@ -296,7 +316,7 @@ export class NutritionView implements View {
         labels: buckets.map((b) => b.label),
         stacks: [{ color, values }],
         goal,
-        goalLabel: metric === 's' ? 'max.' : 'Ziel',
+        goalLabel: metric === 'k' || !isLimit ? 'Ziel' : 'max.',
         formatY: (v) => formatNumber(v, decimals),
         readout: (i) =>
           i === null
@@ -377,7 +397,10 @@ export class NutritionView implements View {
         this.changeWater(-1);
         return true;
       case 'add':
-        ctx.sheets.open(new PickSheet(ctx, data.m as DiaryEntry['m']));
+        ctx.sheets.open(new PickSheet(ctx, data.m as MealId));
+        return true;
+      case 'meal':
+        this.toggleMeal(data.m as MealId);
         return true;
       case 'ent': {
         const entry = ctx.store.data.days[ctx.state.day]?.entries.find((e) => e.id === data.id);

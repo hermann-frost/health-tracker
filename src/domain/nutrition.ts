@@ -14,6 +14,8 @@ export interface Nutrients {
   k: number;
   /** Fat (g) */
   f: number;
+  /** Saturated fatty acids, part of fat (g) */
+  sf: number;
   /** Carbohydrates (g) */
   c: number;
   /** Sugar, part of carbohydrates (g) */
@@ -26,9 +28,11 @@ export interface Nutrients {
   o: number;
 }
 
+/** All nutrient keys, in the order of the nutrition table on food packaging. */
 export const NUTRIENT_KEYS = [
   'k',
   'f',
+  'sf',
   'c',
   's',
   'b',
@@ -36,9 +40,17 @@ export const NUTRIENT_KEYS = [
   'o',
 ] as const satisfies readonly (keyof Nutrients)[];
 
+/** Nutrients a food states per 100 g/ml (fruit & vegetables come from the food's flag instead). */
+export type FoodNutrients = Omit<Nutrients, 'o'>;
+export type FoodNutrientKey = keyof FoodNutrients;
+export const FOOD_NUTRIENT_KEYS: readonly FoodNutrientKey[] = NUTRIENT_KEYS.filter(
+  (key): key is FoodNutrientKey => key !== 'o',
+);
+
 export const ZERO_NUTRIENTS: Readonly<Nutrients> = Object.freeze({
   k: 0,
   f: 0,
+  sf: 0,
   c: 0,
   s: 0,
   b: 0,
@@ -59,15 +71,9 @@ export interface FoodIdentity {
 }
 
 /** A food from the user's library. Nutrient values are per 100 g (or 100 ml). */
-export interface Food extends FoodIdentity {
+export interface Food extends FoodIdentity, FoodNutrients {
   /** Reference unit: values are per 100 of this unit */
   u: Unit;
-  k: number;
-  f: number;
-  c: number;
-  s: number;
-  b: number;
-  p: number;
   /** Counts as fruit & vegetables */
   og: boolean;
   /** Optional portion name, e.g. "Stück" */
@@ -171,16 +177,10 @@ export function unitOf(item: { u?: string }): Unit {
 }
 
 /** Nutrients per gram (or ml) of a food. Fruit & vegetables count 1:1 if the food is flagged. */
-export function perGram(food: Pick<Food, 'k' | 'f' | 'c' | 's' | 'b' | 'p' | 'og'>): Nutrients {
-  return {
-    k: parseNumber(food.k) / 100,
-    f: parseNumber(food.f) / 100,
-    c: parseNumber(food.c) / 100,
-    s: parseNumber(food.s) / 100,
-    b: parseNumber(food.b) / 100,
-    p: parseNumber(food.p) / 100,
-    o: food.og ? 1 : 0,
-  };
+export function perGram(food: FoodNutrients & Pick<Food, 'og'>): Nutrients {
+  const result: Nutrients = { ...ZERO_NUTRIENTS, o: food.og ? 1 : 0 };
+  for (const key of FOOD_NUTRIENT_KEYS) result[key] = parseNumber(food[key]) / 100;
+  return result;
 }
 
 /** Total nutrients of a whole dish, using current food values where the food still exists. */

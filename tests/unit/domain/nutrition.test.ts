@@ -9,6 +9,7 @@ import {
   energyFromNutrients,
   entryNutrients,
   type Food,
+  FOOD_NUTRIENT_KEYS,
   identityOf,
   ingredientOf,
   isLogged,
@@ -16,6 +17,7 @@ import {
   normalizeBrand,
   isWholePortion,
   mealForHour,
+  NUTRIENT_KEYS,
   type Nutrients,
   perGram,
   portionCount,
@@ -30,6 +32,7 @@ const food = (values: Partial<Food>): Food => ({
   u: 'g',
   k: 0,
   f: 0,
+  sf: 0,
   c: 0,
   s: 0,
   b: 0,
@@ -43,19 +46,32 @@ const food = (values: Partial<Food>): Food => ({
 
 const n = (values: Partial<Nutrients>): Nutrients => ({ ...ZERO_NUTRIENTS, ...values });
 
+describe('nutrients', () => {
+  it('lists every nutrient once, in the order of a nutrition table', () => {
+    expect(NUTRIENT_KEYS).toEqual(['k', 'f', 'sf', 'c', 's', 'b', 'p', 'o']);
+    expect(Object.keys(ZERO_NUTRIENTS).sort()).toEqual([...NUTRIENT_KEYS].sort());
+  });
+
+  it('foods state every nutrient except fruit & vegetables, which come from a flag', () => {
+    expect(FOOD_NUTRIENT_KEYS).toEqual(['k', 'f', 'sf', 'c', 's', 'b', 'p']);
+  });
+});
+
 describe('nutrient arithmetic', () => {
-  it('adds and scales', () => {
-    expect(addNutrients(n({ k: 100, p: 5 }), n({ k: 50, f: 2 }), 2)).toEqual(n({ k: 200, p: 5, f: 4 }));
-    expect(scaleNutrients(n({ k: 2, c: 0.5 }), 150)).toEqual(n({ k: 300, c: 75 }));
+  it('adds and scales all nutrients, including saturated fat', () => {
+    expect(addNutrients(n({ k: 100, p: 5, sf: 1 }), n({ k: 50, f: 2, sf: 0.5 }), 2)).toEqual(
+      n({ k: 200, p: 5, f: 4, sf: 2 }),
+    );
+    expect(scaleNutrients(n({ k: 2, c: 0.5, sf: 0.01 }), 150)).toEqual(n({ k: 300, c: 75, sf: 1.5 }));
     expect(scaleNutrients(undefined, 3)).toEqual(ZERO_NUTRIENTS);
   });
 
   it('computes values per gram; fruit & vegetables count 1:1', () => {
-    const apple = food({ k: 54, c: 11.4, s: 10.3, b: 2, p: 0.3, f: 0.4, og: true });
-    const perG = perGram(apple);
-    expect(perG.k).toBeCloseTo(0.54);
-    expect(perG.o).toBe(1);
-    expect(perGram(food({ k: 100 })).o).toBe(0);
+    const egg = food({ k: 137, f: 9.3, sf: 2.8, c: 0.7, s: 0.7, p: 12.9 });
+    const expected = { k: 1.37, f: 0.093, sf: 0.028, c: 0.007, s: 0.007, b: 0, p: 0.129, o: 0 };
+    const perG = perGram(egg);
+    for (const key of NUTRIENT_KEYS) expect(perG[key], key).toBeCloseTo(expected[key], 10);
+    expect(perGram(food({ k: 54, og: true })).o).toBe(1);
   });
 
   it('computes energy from macronutrients with EU factors', () => {

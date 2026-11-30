@@ -81,7 +81,7 @@ export class StepsView implements View {
       <li><b>In Zwischenablage kopieren</b> (als Reserve).</li>
       <li>Aktion <b>Text</b> mit genau diesem Inhalt, dahinter die Variable <b>Kombinierter Text</b>:<br><code class="wrap">${link}</code></li>
       <li><b>URL öffnen</b> mit diesem Text.</li>
-      <li>Nenne den Kurzbefehl „Gesundheit“, tippe auf das Info-Symbol und dann auf <b>Zum Home-Bildschirm</b>. Ab jetzt öffnest du die App über dieses Symbol. Das alte Symbol kannst du in die App-Mediathek verschieben, aber nicht löschen.</li>
+      <li>Nenne den Kurzbefehl „Health Tracker“, tippe auf das Info-Symbol und dann auf <b>Zum Home-Bildschirm</b>. Ab jetzt öffnest du die App über dieses Symbol. Das alte Symbol kannst du in die App-Mediathek verschieben, aber nicht löschen.</li>
       <li>Beim ersten Start fragt das iPhone, ob der Kurzbefehl Schritte lesen darf.</li></ol>
       <p class="hint">Der Link mit <code>webapp://</code> öffnet die App direkt und übergibt die Schritte. Diese Funktion gibt es erst seit iOS 26. Meldet das iPhone, die Adresse sei ungültig, lass die Schritte 6 und 7 weg und hol die Schritte nach dem Öffnen mit „Aus Health“ aus der Zwischenablage.</p></details>`;
   }

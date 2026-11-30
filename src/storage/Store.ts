@@ -1,7 +1,9 @@
+import { migrateDocument } from './migrations';
 import {
   type AppData,
   type CollectionName,
   createEmptyData,
+  DATA_FORMAT_VERSION,
   LEGACY_STORAGE_KEYS,
   normalizeData,
   type Prefs,
@@ -45,8 +47,10 @@ export class Store {
   }
 
   /**
-   * Loads data, migrating it from a legacy key on first start.
-   * Unreadable data is never overwritten silently: it is kept under `<key>-unreadable`.
+   * Loads data. Data from a legacy key is taken over on first start; data in an older format is
+   * migrated and written back in the current format right away.
+   * Data is never overwritten silently: unreadable data is kept under `<key>-unreadable`,
+   * data from a newer app version under `<key>-v<version>`.
    */
   load(): void {
     this.state = createEmptyData();
@@ -60,14 +64,25 @@ export class Store {
     }
     this.persistent = true;
     if (text === null) return;
+    let stored: unknown;
     try {
-      this.state = normalizeData(JSON.parse(text));
+      stored = JSON.parse(text);
     } catch {
-      try {
-        this.storage.setItem(`${this.key}-unreadable`, text);
-      } catch {
-        this.persistent = false;
-      }
+      this.keepCopy('unreadable', text);
+      return;
+    }
+    if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return;
+    const { doc, from, fromNewerVersion } = migrateDocument(stored as Record<string, unknown>);
+    if (fromNewerVersion) this.keepCopy(`v${from}`, text);
+    this.state = normalizeData(doc);
+    if (from < DATA_FORMAT_VERSION) this.persist();
+  }
+
+  private keepCopy(suffix: string, text: string): void {
+    try {
+      this.storage!.setItem(`${this.key}-${suffix}`, text);
+    } catch {
+      this.persistent = false;
     }
   }
 
@@ -112,7 +127,7 @@ export class Store {
   private persist(): boolean {
     try {
       if (!this.storage) throw new Error('no storage');
-      this.storage.setItem(this.key, JSON.stringify(this.state));
+      this.storage.setItem(this.key, JSON.stringify({ v: DATA_FORMAT_VERSION, ...this.state }));
       this.persistent = true;
       return true;
     } catch {

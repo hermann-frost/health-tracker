@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GOALS } from '../../../src/domain/goals';
-import { LEGACY_STORAGE_KEYS, STORAGE_KEY } from '../../../src/storage/schema';
+import { DATA_FORMAT_VERSION, LEGACY_STORAGE_KEYS, STORAGE_KEY } from '../../../src/storage/schema';
 import { type KeyValueStorage, Store } from '../../../src/storage/Store';
 
 class MemoryStorage implements KeyValueStorage {
@@ -27,6 +27,66 @@ describe('Store', () => {
     expect(JSON.parse(storage.getItem(STORAGE_KEY)!).weights).toEqual({ k1: weight });
   });
 
+  it('writes the format version with the data', () => {
+    const storage = new MemoryStorage();
+    const store = new Store(storage);
+    store.load();
+    store.put('steps', '2026-11-30', 8421);
+    expect(JSON.parse(storage.getItem(STORAGE_KEY)!).v).toBe(DATA_FORMAT_VERSION);
+  });
+
+  it('migrates data of an older format and writes it back in the current format right away', () => {
+    const storage = new MemoryStorage();
+    const food = {
+      name: 'Skyr natur',
+      u: 'g',
+      k: 63,
+      f: 0.2,
+      c: 4,
+      s: 4,
+      b: 0,
+      p: 11,
+      og: false,
+      pl: '',
+      pg: 0,
+      ts: 1,
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify({ foods: { f1: food } }));
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.foods.f1).toEqual({ ...food, sf: 0 });
+    const written = JSON.parse(storage.getItem(STORAGE_KEY)!);
+    expect(written.v).toBe(DATA_FORMAT_VERSION);
+    expect(written.foods.f1.sf).toBe(0);
+  });
+
+  it('does not rewrite data that is already in the current format', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ v: DATA_FORMAT_VERSION, steps: { '2026-11-30': 1 } }));
+    const spy = vi.spyOn(storage, 'setItem');
+    new Store(storage).load();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('starts empty if the stored JSON is not a document', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, '[1,2]');
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.foods).toEqual({});
+    expect(store.isPersistent).toBe(true);
+  });
+
+  it('keeps a copy of data from a newer app version', () => {
+    const storage = new MemoryStorage();
+    const newer = JSON.stringify({ v: DATA_FORMAT_VERSION + 1, steps: { '2026-11-30': 1 } });
+    storage.setItem(STORAGE_KEY, newer);
+    const store = new Store(storage);
+    store.load();
+    expect(store.data.steps).toEqual({ '2026-11-30': 1 });
+    expect(storage.getItem(`${STORAGE_KEY}-v${DATA_FORMAT_VERSION + 1}`)).toBe(newer);
+  });
+
   it('loads what it saved', () => {
     const storage = new MemoryStorage();
     const first = new Store(storage);
@@ -45,7 +105,7 @@ describe('Store', () => {
     const store = new Store(storage);
     store.load();
     expect(store.data.steps).toEqual({ '2026-11-01': 5000 });
-    expect(storage.getItem(STORAGE_KEY)).not.toBeNull();
+    expect(JSON.parse(storage.getItem(STORAGE_KEY)!).v).toBe(DATA_FORMAT_VERSION);
     expect(storage.getItem(LEGACY_STORAGE_KEYS[0]!)).not.toBeNull(); // kept as a safety copy
   });
 

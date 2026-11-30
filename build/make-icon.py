@@ -1,12 +1,13 @@
 # Usage (from the project root): python3 build/make-icon.py   (needs Pillow and the Noto Sans CJK / DejaVu fonts)
-# Draws the app icon: black background, green "digital rain" glyph columns, glowing "G" in the centre.
+# Draws the app icon: black background, green "digital rain" glyph columns, glowing "HT" (Health Tracker) in the centre.
 import random, math
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
 S = 1024
 rng = random.Random(42)
 GLYPH_FONT = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc', 44, index=0)
-G_FONT = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', 700)
+LETTERS = 'HT'
+LETTER_FONT = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', 540)
 CHARS = [chr(c) for c in range(0xFF66, 0xFF9E)] + list('0123456789')
 
 def glyph(ch, color):
@@ -38,7 +39,7 @@ for c in range(cols):
 bloom = rain.filter(ImageFilter.GaussianBlur(7))
 rain_lit = Image.alpha_composite(bloom, rain)
 
-# dim the rain in the middle so the G stands out
+# dim the rain in the middle so the letters stand out
 mask = Image.new('L', (S, S), 0)
 md = ImageDraw.Draw(mask)
 for r in range(560, 0, -8):
@@ -51,15 +52,15 @@ img = Image.new('RGBA', (S, S), (0, 0, 0, 255))
 img.alpha_composite(rain_lit)
 img.alpha_composite(dim)
 
-# glowing G
+# glowing letters
 gl = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-ImageDraw.Draw(gl).text((S / 2, S / 2 + 10), 'G', font=G_FONT, fill=(0, 255, 70, 255), anchor='mm')
+ImageDraw.Draw(gl).text((S / 2, S / 2 + 10), LETTERS, font=LETTER_FONT, fill=(0, 255, 70, 255), anchor='mm')
 for radius, strength in [(42, 0.9), (18, 1.0), (6, 1.0)]:
     glow = gl.filter(ImageFilter.GaussianBlur(radius))
     a = glow.getchannel('A').point(lambda v: int(min(255, v * strength)))
     glow.putalpha(a)
     img.alpha_composite(glow)
-# crisp letter with a light inner gradient
+# crisp letters with a light inner gradient
 core = Image.new('RGBA', (S, S), (0, 0, 0, 0))
 grad = Image.new('RGBA', (S, S))
 gd = ImageDraw.Draw(grad)

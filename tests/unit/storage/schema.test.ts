@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GOALS } from '../../../src/domain/goals';
-import { createEmptyData, DEFAULT_PREFS, normalizeData } from '../../../src/storage/schema';
+import {
+  createEmptyData,
+  DEFAULT_PREFS,
+  normalizeData,
+  normalizeMealList,
+} from '../../../src/storage/schema';
 
 describe('normalizeData', () => {
   it('returns empty data for anything that is not an object', () => {
@@ -29,5 +34,18 @@ describe('normalizeData', () => {
     a.foods.x = {} as never;
     expect(createEmptyData().goals.k).toBe(DEFAULT_GOALS.k);
     expect(createEmptyData().foods).toEqual({});
+  });
+});
+
+describe('collapsed meals', () => {
+  it('start with all meals expanded', () => {
+    expect(createEmptyData().prefs.collapsedMeals).toEqual([]);
+    expect(Object.isFrozen(DEFAULT_PREFS.collapsedMeals)).toBe(true);
+  });
+
+  it('keep valid meals once, in diary order', () => {
+    expect(normalizeMealList(['s', 'b', 'x', 'b', 3])).toEqual(['b', 's']);
+    expect(normalizeMealList('b')).toEqual([]);
+    expect(normalizeData({ prefs: { collapsedMeals: ['d', 'l'] } }).prefs.collapsedMeals).toEqual(['l', 'd']);
   });
 });

@@ -4,6 +4,7 @@ import { DEFAULT_GOALS, type GoalKey, type Goals, macroSummary } from '../../dom
 import { checkForUpdate } from '../../platform/serviceWorker';
 import { shareFile } from '../../platform/share';
 import { applyBackup, createBackup, parseBackup } from '../../storage/backup';
+import type { SectionKey } from '../../storage/schema';
 import { ICONS } from '../icons';
 import { SECTION_INFO } from '../labels';
 import type { ActionData, AppContext, View } from '../types';
@@ -18,6 +19,7 @@ const GOAL_GROUPS: ReadonlyArray<[title: string, rows: readonly GoalRow[]]> = [
       ['p', 'Protein', 'g'],
       ['c', 'Kohlenhydrate', 'g'],
       ['f', 'Fett', 'g'],
+      ['sf', 'Gesättigte Fettsäuren, höchstens', 'g'],
       ['s', 'Zucker, höchstens', 'g'],
       ['b', 'Ballaststoffe, mind.', 'g'],
       ['o', 'Obst & Gemüse', 'g'],
@@ -62,7 +64,7 @@ export class SettingsView implements View {
               html`<label class="r${i === 0 && title === 'Ernährung' ? ' big' : ''}" for="g-${key}"><span>${label}</span><span class="iu"><input id="g-${key}" inputmode="decimal" value="${goals[key] > 0 ? toInputValue(goals[key]) : ''}" placeholder="${OPTIONAL_GOALS.has(key) ? '–' : toInputValue(DEFAULT_GOALS[key])}"><em>${unit}</em></span></label>`,
           )}</div>${title === 'Ernährung' ? html`<p class="hint" id="gh">${this.macroHint(goals)}</p>` : ''}`,
       )}</form>
-      <p class="hint">Richtwerte für Erwachsene: rund 1,5 l trinken, mindestens 30 g Ballaststoffe und 5 Portionen Obst und Gemüse (etwa 550 g) laut DGE. 150 bis 300 Minuten moderate Bewegung pro Woche laut WHO.</p>
+      <p class="hint">Richtwerte für Erwachsene: rund 1,5 l trinken, mindestens 30 g Ballaststoffe und 5 Portionen Obst und Gemüse (etwa 550 g) laut DGE. Laut WHO höchstens 10 % der Energie aus gesättigten Fettsäuren (bei 2.200 kcal rund 24 g) und 150 bis 300 Minuten moderate Bewegung pro Woche.</p>
       <button class="btn pri wide" data-act="savegoals">Ziele speichern</button>
       <h2 class="sec">Deine Daten</h2><p class="hint">Alles bleibt auf diesem iPhone. Die App schickt nichts ins Internet und funktioniert offline.${ctx.env.persistentStorage ? ' Der Speicher ist als dauerhaft markiert.' : ''} Wenn du die App vom Home-Bildschirm löschst, sind die Daten weg. Sichere deshalb ab und zu ein Backup in der Dateien-App.</p>
       <div class="acts"><button class="btn" data-act="export">Backup sichern</button><label class="btn" for="impf">Backup laden<input type="file" id="impf" class="vh" accept=".json,application/json,text/plain"></label></div>
@@ -96,7 +98,7 @@ export class SettingsView implements View {
     const { ctx } = this;
     switch (action) {
       case 'sec': {
-        const key = data.k as keyof typeof ctx.store.data.prefs;
+        const key = data.k as SectionKey;
         ctx.store.setPrefs({ ...ctx.store.data.prefs, [key]: !ctx.isEnabled(key) });
         ctx.render();
         return true;

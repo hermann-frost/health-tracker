@@ -11,20 +11,24 @@ import {
   inputFromFood,
   knownBrands,
 } from '../../domain/foodLibrary';
-import { MAX_BRAND_LENGTH, MAX_NAME_LENGTH, type MealId } from '../../domain/nutrition';
+import { type FoodNutrientKey, MAX_BRAND_LENGTH, MAX_NAME_LENGTH, type MealId } from '../../domain/nutrition';
 import { deleteButton, sheetHeader } from '../components';
 import type { ActionData, AppContext, Sheet } from '../types';
 import { AmountSheet } from './AmountSheet';
 
 /** Rows in the order of the nutrition table on food packaging. */
-const ROWS: ReadonlyArray<['k' | 'f' | 'c' | 's' | 'b' | 'p', string, string]> = [
+const ROWS: ReadonlyArray<[FoodNutrientKey, string, string]> = [
   ['k', 'Energie', 'kcal'],
   ['f', 'Fett', 'g'],
+  ['sf', 'davon gesättigte Fettsäuren', 'g'],
   ['c', 'Kohlenhydrate', 'g'],
   ['s', 'davon Zucker', 'g'],
   ['b', 'Ballaststoffe', 'g'],
   ['p', 'Eiweiß (Protein)', 'g'],
 ];
+
+/** Rows that are part of the row above ("davon …"), shown indented. */
+const PART_OF: Partial<Record<FoodNutrientKey, FoodNutrientKey>> = { sf: 'f', s: 'c' };
 
 /** Text fields of the form, by element id. */
 const TEXT_FIELDS: ReadonlyArray<[id: string, key: Exclude<keyof FoodInput, 'u' | 'og'>]> = [
@@ -58,7 +62,7 @@ export class FoodSheet implements Sheet {
       <div class="f">Nährwerte bezogen auf</div><div class="seg"><button data-act="fu" data-u="g" class="${d.u === 'g' ? 'on' : ''}">100 g</button><button data-act="fu" data-u="ml" class="${d.u === 'ml' ? 'on' : ''}">100 ml</button></div>
       <div class="label"><div class="lh"><b>Nährwerte</b><span>pro 100 ${d.u}</span></div>${ROWS.map(
         ([key, label, unit], i) =>
-          html`<label class="r${i ? '' : ' big'}${key === 's' ? ' in' : ''}" for="fe-${key}"><span>${label}</span><span class="iu"><input id="fe-${key}" inputmode="decimal" value="${d[key]}" placeholder="0"><em>${unit}</em></span></label>`,
+          html`<label class="r${i ? '' : ' big'}${PART_OF[key] ? ' in' : ''}" for="fe-${key}"><span>${label}</span><span class="iu"><input id="fe-${key}" inputmode="decimal" value="${d[key]}" placeholder="0"><em>${unit}</em></span></label>`,
       )}</div>
       <p class="hint" id="fe-hint">${this.hint()}</p>
       <button class="tog" data-act="og" aria-pressed="${d.og ? 'true' : 'false'}"><span><b>Zählt zu Obst &amp; Gemüse</b><small>Die Menge geht in deine Tagessumme Obst &amp; Gemüse ein.</small></span><span class="sw"></span></button>
@@ -70,6 +74,8 @@ export class FoodSheet implements Sheet {
   private hint(): string {
     const check = checkFoodValues(this.draft);
     switch (check.kind) {
+      case 'saturatedExceedsFat':
+        return 'Gesättigte Fettsäuren sind Teil des Fetts und können nicht mehr sein. Prüfe die Werte noch einmal.';
       case 'sugarExceedsCarbs':
         return 'Zucker ist Teil der Kohlenhydrate und kann nicht größer sein. Prüfe die Werte noch einmal.';
       case 'kcalFromMacros':

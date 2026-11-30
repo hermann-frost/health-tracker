@@ -8,6 +8,8 @@ export interface Goals {
   c: number;
   /** Fat (g/day) */
   f: number;
+  /** Saturated fat maximum (g/day, 0 = none) */
+  sf: number;
   /** Sugar maximum (g/day, 0 = none) */
   s: number;
   /** Fibre minimum (g/day) */
@@ -30,13 +32,15 @@ export type GoalKey = keyof Goals;
 
 /**
  * Defaults. Fibre (30 g), water (1.5 l) and fruit & vegetables (550 g) follow the DGE
- * recommendations for adults; 150 minutes of activity per week follow the WHO.
+ * recommendations for adults; saturated fat below 10 % of energy (24 g of 2200 kcal) and
+ * 150 minutes of activity per week follow the WHO.
  */
 export const DEFAULT_GOALS: Readonly<Goals> = Object.freeze({
   k: 2200,
   p: 140,
   c: 240,
   f: 70,
+  sf: 24,
   s: 50,
   b: 30,
   o: 550,
@@ -50,7 +54,7 @@ export const DEFAULT_GOALS: Readonly<Goals> = Object.freeze({
 export const GOAL_KEYS = Object.keys(DEFAULT_GOALS) as GoalKey[];
 
 /** Goals where 0 is a valid user choice ("not set") instead of "use the default". */
-const ZERO_ALLOWED: ReadonlySet<GoalKey> = new Set<GoalKey>(['s', 'height', 'wGoal']);
+const ZERO_ALLOWED: ReadonlySet<GoalKey> = new Set<GoalKey>(['sf', 's', 'height', 'wGoal']);
 
 /** Effective goal value: the user's value, or the default if it is missing or 0. */
 export function goalValue(goals: Partial<Goals>, key: GoalKey): number {

@@ -19,19 +19,22 @@ import {
   MEAL_IDS,
   type MealId,
   normalizeBrand,
+  NUTRIENT_KEYS,
   type Nutrients,
   unitOf,
 } from '../domain/nutrition';
 import { isWorkoutType, type Workout } from '../domain/sport';
 import { MAX_STEPS_PER_DAY } from '../domain/steps';
 import type { WeightEntry } from '../domain/weight';
+import { migrateDocument } from './migrations';
 import {
   type AppData,
   COLLECTIONS,
   DATA_FORMAT_VERSION,
   DEFAULT_PREFS,
+  normalizeMealList,
   type Prefs,
-  type SectionKey,
+  SECTION_KEYS,
 } from './schema';
 import type { Store } from './Store';
 
@@ -54,16 +57,10 @@ const time = (v: unknown): string => (isTimeOfDay(v) ? v : '');
 const optionalNumber = (v: unknown): number | '' => (parseNumber(v) > 0 ? parseNumber(v) : '');
 
 export function sanitizeNutrients(v: unknown): Nutrients {
-  const o = isRecord(v) ? v : {};
-  return {
-    k: parseNumber(o.k),
-    f: parseNumber(o.f),
-    c: parseNumber(o.c),
-    s: parseNumber(o.s),
-    b: parseNumber(o.b),
-    p: parseNumber(o.p),
-    o: parseNumber(o.o),
-  };
+  const source = isRecord(v) ? v : {};
+  return Object.fromEntries(
+    NUTRIENT_KEYS.map((key) => [key, parseNumber(source[key])]),
+  ) as unknown as Nutrients;
 }
 
 /** Name and brand (brand left out if empty). */
@@ -72,16 +69,11 @@ export function sanitizeIdentity(v: UnknownRecord): FoodIdentity {
 }
 
 export function sanitizeFood(v: UnknownRecord): Food {
-  const { k, f, c, s, b, p } = sanitizeNutrients(v);
+  const { o: _fruitVeg, ...nutrients } = sanitizeNutrients(v); // fruit & veg comes from `og`
   return {
     ...sanitizeIdentity(v),
     u: unitOf({ u: String(v.u) }),
-    k,
-    f,
-    c,
-    s,
-    b,
-    p,
+    ...nutrients,
     og: Boolean(v.og),
     pl: text(v.pl, 40),
     pg: parseNumber(v.pg),
@@ -170,18 +162,24 @@ export type BackupContent = Partial<AppData>;
 const BACKUP_SECTIONS = ['goals', 'prefs', ...COLLECTIONS] as const;
 
 export type ParsedBackup =
-  { ok: true; content: BackupContent; count: number } | { ok: false; error: 'invalidJson' | 'invalidFormat' };
+  | { ok: true; content: BackupContent; count: number }
+  | { ok: false; error: 'invalidJson' | 'invalidFormat' | 'newerVersion' };
 
-/** Parses and sanitises a backup file. Also accepts backups of the earlier single-file app. */
+/**
+ * Parses a backup file: migrates it to the current format, then validates and sanitises every
+ * record. Also accepts backups of earlier versions and of the earlier single-file app.
+ */
 export function parseBackup(json: string): ParsedBackup {
-  let doc: unknown;
+  let raw: unknown;
   try {
-    doc = JSON.parse(json);
+    raw = JSON.parse(json);
   } catch {
     return { ok: false, error: 'invalidJson' };
   }
-  if (!isRecord(doc) || !BACKUP_SECTIONS.some((key) => isRecord(doc[key])))
+  if (!isRecord(raw) || !BACKUP_SECTIONS.some((key) => isRecord(raw[key])))
     return { ok: false, error: 'invalidFormat' };
+  const { doc, fromNewerVersion } = migrateDocument(raw);
+  if (fromNewerVersion) return { ok: false, error: 'newerVersion' };
 
   const content: BackupContent = {};
   let count = 0;
@@ -210,8 +208,8 @@ export function parseBackup(json: string): ParsedBackup {
     content.goals = goals;
   }
   if (isRecord(doc.prefs)) {
-    const prefs: Prefs = { ...DEFAULT_PREFS };
-    for (const key of Object.keys(DEFAULT_PREFS) as SectionKey[]) {
+    const prefs: Prefs = { ...DEFAULT_PREFS, collapsedMeals: normalizeMealList(doc.prefs.collapsedMeals) };
+    for (const key of SECTION_KEYS) {
       if (key in doc.prefs) prefs[key] = doc.prefs[key] !== false;
     }
     content.prefs = prefs;

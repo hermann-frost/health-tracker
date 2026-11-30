@@ -12,7 +12,7 @@ import type { SheetHost } from './SheetHost';
 export type ViewName = 'home' | 'nut' | 'steps' | 'sport' | 'body' | 'settings';
 export type NutritionTab = 'diary' | 'trend' | 'foods' | 'dishes';
 export type BodyTab = 'weight' | 'bp';
-export type NutritionMetric = 'k' | 'mac' | 'w' | 'o' | 'b' | 's';
+export type NutritionMetric = 'k' | 'mac' | 'w' | 'o' | 'b' | 's' | 'sf';
 export type RangeSection = 'nut' | 'steps' | 'sport' | 'weight' | 'bp';
 
 export interface UiState {

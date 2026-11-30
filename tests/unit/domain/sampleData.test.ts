@@ -4,9 +4,9 @@ import { dishPerPortion } from '../../../src/domain/nutrition';
 import { buildSampleLibrary, SAMPLE_FOODS } from '../../../src/domain/sampleData';
 
 describe('sample library', () => {
-  it('has plausible food values', () => {
-    for (const [name, , k, f, c, s, b, p] of SAMPLE_FOODS) {
-      expect(checkFoodValues({ k, f, c, s, b, p }), name).toEqual({ kind: 'ok' });
+  it('has plausible food values (parts within their whole, energy matching the macros)', () => {
+    for (const [name, , k, f, sf, c, s, b, p] of SAMPLE_FOODS) {
+      expect(checkFoodValues({ k, f, sf, c, s, b, p }), name).toEqual({ kind: 'ok' });
     }
   });
 

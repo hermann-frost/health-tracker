@@ -5,6 +5,8 @@ interface NewFood {
   name: string;
   brand?: string;
   kcal: string;
+  fat?: string;
+  saturatedFat?: string;
 }
 
 /** Creates a food through the form in "Ernährung → Lebensmittel". */
@@ -14,10 +16,23 @@ async function createFood(app: Page, food: NewFood): Promise<void> {
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill(food.name);
   if (food.brand) await form.getByRole('combobox', { name: 'Marke (optional)' }).fill(food.brand);
   await form.locator('#fe-k').fill(food.kcal);
+  if (food.fat) await form.locator('#fe-f').fill(food.fat);
+  if (food.saturatedFat) await form.locator('#fe-sf').fill(food.saturatedFat);
   await form.getByRole('button', { name: 'Speichern' }).click();
 }
 
-type StoredFood = { name: string; brand?: string; k: number };
+/** Adds `grams` of a food to a meal of today's diary. */
+async function logFood(app: Page, meal: string, query: string, grams: string): Promise<void> {
+  await app.getByRole('button', { name: `${meal}: hinzufügen` }).click();
+  await sheet(app).getByRole('searchbox').fill(query);
+  await sheet(app).getByRole('list').getByRole('button').first().click();
+  const inGrams = sheet(app).locator('[data-act=unit][data-u=g]'); // only foods with a portion
+  if (await inGrams.count()) await inGrams.click();
+  await sheet(app).getByRole('textbox', { name: 'Menge' }).fill(grams);
+  await sheet(app).getByRole('button', { name: 'Hinzufügen' }).click();
+}
+
+type StoredFood = { name: string; brand?: string; k: number; f: number; sf: number };
 
 test.describe('Ernährung', () => {
   test.beforeEach(async ({ app }) => {
@@ -160,5 +175,107 @@ test.describe('Ernährung · Lebensmittel mit Marke', () => {
     await expect(breakfast.locator('.row .rs')).toContainText('Arla · 100 g');
     const day = (await storedData(app)).days![TODAY] as { entries: StoredFood[] };
     expect(day.entries).toEqual([expect.objectContaining({ name: 'Skyr natur', brand: 'Arla' })]);
+  });
+});
+
+test.describe('Ernährung · gesättigte Fettsäuren', () => {
+  test.beforeEach(async ({ app }) => {
+    await openTab(app, 'Ernährung');
+    await app.getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+  });
+
+  test('are entered below fat, like sugar below carbohydrates', async ({ app }) => {
+    await app.getByRole('button', { name: 'Neu' }).click();
+    const rows = sheet(app).locator('.label .r');
+    await expect(rows.locator('span:first-child')).toHaveText([
+      'Energie',
+      'Fett',
+      'davon gesättigte Fettsäuren',
+      'Kohlenhydrate',
+      'davon Zucker',
+      'Ballaststoffe',
+      'Eiweiß (Protein)',
+    ]);
+    await expect(rows.filter({ hasText: 'davon gesättigte Fettsäuren' })).toHaveClass(/\bin\b/);
+  });
+
+  test('are stored with the food and cannot exceed the fat', async ({ app }) => {
+    await app.getByRole('button', { name: 'Neu' }).click();
+    const form = sheet(app);
+    await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Butter');
+    await form.locator('#fe-k').fill('741');
+    await form.locator('#fe-f').fill('83');
+    await form.locator('#fe-sf').fill('90');
+    await expect(form.locator('#fe-hint')).toContainText('nicht mehr sein');
+    await form.locator('#fe-sf').fill('52');
+    await expect(form.locator('#fe-hint')).not.toContainText('nicht mehr sein');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+
+    const foods = Object.values((await storedData(app)).foods!) as StoredFood[];
+    expect(foods).toEqual([expect.objectContaining({ name: 'Butter', f: 83, sf: 52 })]);
+    await app.locator('main .row', { hasText: 'Butter' }).click();
+    await expect(sheet(app).locator('#fe-sf')).toHaveValue('52');
+  });
+
+  test('count toward the daily limit in the diary and the trend', async ({ app }) => {
+    await createFood(app, { name: 'Butter', kcal: '741', fat: '83', saturatedFat: '52' });
+    await app.getByRole('button', { name: 'Tagebuch' }).click();
+    await logFood(app, 'Frühstück', 'butter', '20');
+
+    const figure = app.locator('.figs .macros > div', { hasText: /Fettsäuren/ });
+    await expect(figure.locator('.mv')).toHaveText('10 / 24 g');
+    await logFood(app, 'Mittagessen', 'butter', '30');
+    await expect(figure.locator('.mv')).toHaveText('26 / 24 g');
+    await expect(figure.locator('.mv')).toHaveClass(/warn/);
+
+    await app.getByRole('button', { name: 'Verlauf' }).click();
+    await app.getByRole('button', { name: 'Ges. Fettsäuren' }).click();
+    await expect(app.locator('.stats')).toContainText('26 g');
+    await expect(app.locator('.stats')).toContainText('höchstens 24 g');
+  });
+});
+
+test.describe('Ernährung · Mahlzeiten ein- und ausklappen', () => {
+  test.beforeEach(async ({ app }) => {
+    await openTab(app, 'Ernährung');
+    await app.getByRole('button', { name: 'Beispiele laden' }).first().click();
+    await logFood(app, 'Frühstück', 'apfel', '150');
+  });
+
+  test('collapses and expands a meal; the choice is remembered', async ({ app }) => {
+    const toggle = app.getByRole('button', { name: 'Frühstück', exact: true });
+    const breakfast = app.locator('.meal', { has: toggle });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(breakfast.getByRole('listitem')).toHaveCount(1);
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(breakfast.getByRole('listitem')).toHaveCount(0);
+    await expect(breakfast.locator('.mk')).toHaveText('81 kcal'); // the total stays visible
+
+    await app.reload();
+    await openTab(app, 'Ernährung');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect((await storedData(app)).prefs).toMatchObject({ collapsedMeals: ['b'] });
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(breakfast.getByRole('listitem')).toHaveCount(1);
+  });
+
+  test('adding to a collapsed meal expands it', async ({ app }) => {
+    const toggle = app.getByRole('button', { name: 'Frühstück', exact: true });
+    await toggle.click();
+    await logFood(app, 'Frühstück', 'banane', '120');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(app.locator('.meal', { has: toggle }).getByRole('listitem')).toHaveCount(2);
+  });
+
+  test('other meals are not affected', async ({ app }) => {
+    await app.getByRole('button', { name: 'Frühstück', exact: true }).click();
+    await expect(app.getByRole('button', { name: 'Mittagessen', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 });
