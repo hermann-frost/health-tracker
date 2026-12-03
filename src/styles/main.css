@@ -1025,9 +1025,9 @@ textarea.mono {
   margin-top: 16px;
 }
 
-/* Rows with two figures: upper limits (sugar, saturated fat) and minimums (fibre, fruit & vegetables) */
-.macros.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* A row with a single figure across the full width (fruit & vegetables) */
+.macros.one {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .figs {
@@ -1126,7 +1126,7 @@ textarea.mono {
 
 /* Supplements: taken in the morning / evening */
 .supps {
-  padding: 12px 0 4px;
+  margin-top: 14px;
 }
 
 .supps h2 {
@@ -1360,6 +1360,28 @@ textarea.mono {
   margin-top: -1px;
 }
 
+/* Fruit & vegetable amount below the switch in the food form */
+.r.fv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--field);
+}
+
+.r.fv small {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.r.fv .iu input {
+  width: 72px;
+}
+
 .label .r.tot {
   color: var(--mute);
   font-size: 14px;
@@ -1563,8 +1585,12 @@ details.imp {
 /* ---------- Bottom sheet and toast ---------- */
 
 .sheet {
+  /* the visible area above the on-screen keyboard (see platform/viewportFit.ts) */
   position: fixed;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: var(--vv-top, 0px);
+  height: var(--vv-height, 100%);
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -1603,6 +1629,14 @@ details.imp {
     transform: translateY(40px);
     opacity: 0.4;
   }
+}
+
+.keyboard .panel {
+  padding-bottom: 12px;
+}
+
+.panel.tall {
+  height: calc(100% - 20px - env(safe-area-inset-top, 0px));
 }
 
 .grab {

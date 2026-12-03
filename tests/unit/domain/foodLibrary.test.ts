@@ -7,13 +7,14 @@ import {
   foodFromInput,
   type FoodInput,
   foodLabel,
+  fruitVegFromInput,
   inputFromFood,
   isSameFood,
   knownBrands,
   matchesSearch,
   sortedByName,
 } from '../../../src/domain/foodLibrary';
-import { type Food, type FoodNutrientKey, MAX_NAME_LENGTH } from '../../../src/domain/nutrition';
+import { type Food, MAX_NAME_LENGTH, type NutrientKey } from '../../../src/domain/nutrition';
 
 const NOW = 1_764_500_000_000;
 
@@ -27,7 +28,7 @@ const food = (values: Partial<Food>): Food => ({
   s: 0,
   b: 0,
   p: 0,
-  og: false,
+  o: 0,
   pl: '',
   pg: 0,
   ts: 0,
@@ -89,13 +90,38 @@ describe('foodFromInput', () => {
     expect(parsed({ name: 'Ei', pl: ' ', pg: '60' })).toMatchObject({ pl: '', pg: 0 });
   });
 
-  it('ignores negative values and keeps unit and fruit & vegetable flag', () => {
-    expect(parsed({ name: 'Saft', u: 'ml', og: true, k: '-5', s: '-1', sf: '-2' })).toMatchObject({
+  it('ignores negative values and keeps the unit', () => {
+    expect(parsed({ name: 'Saft', u: 'ml', k: '-5', s: '-1', sf: '-2' })).toMatchObject({
       u: 'ml',
-      og: true,
       k: 0,
       s: 0,
       sf: 0,
+    });
+  });
+
+  describe('fruit & vegetables', () => {
+    it('count with the full amount when switched on and left at the default', () => {
+      expect(parsed({ name: 'Apfel', og: true, o: '' }).o).toBe(100);
+      expect(parsed({ name: 'Apfel', og: true, o: '100' }).o).toBe(100);
+    });
+
+    it('count with only part of the amount, e.g. for a ready meal', () => {
+      expect(parsed({ name: 'Tortellini-Pfanne', brand: 'FRoSTA', og: true, o: '22' }).o).toBe(22);
+      expect(parsed({ name: 'Gemüsepfanne', og: true, o: '37,5' }).o).toBe(37.5);
+    });
+
+    it('never count more than 100 g per 100 g', () => {
+      expect(parsed({ name: 'Trockenobst', og: true, o: '300' }).o).toBe(100);
+      expect(fruitVegFromInput({ og: true, o: '-5' })).toBe(0);
+    });
+
+    it('do not count when switched off, whatever is typed', () => {
+      expect(parsed({ name: 'Brot', og: false, o: '50' }).o).toBe(0);
+    });
+
+    it('show the amount when editing, or nothing for foods that do not count', () => {
+      expect(inputFromFood(food({ name: 'Pfanne', o: 22 }))).toMatchObject({ og: true, o: '22' });
+      expect(inputFromFood(food({ name: 'Brot', o: 0 }))).toMatchObject({ og: false, o: '' });
     });
   });
 
@@ -119,6 +145,8 @@ describe('foodFromInput', () => {
       pg: '450',
     });
     expect(parsed(inputFromFood(original))).toEqual(original);
+    const readyMeal = food({ name: 'Tortellini-Pfanne', brand: 'FRoSTA', k: 120, o: 22, ts: NOW });
+    expect(parsed(inputFromFood(readyMeal))).toEqual(readyMeal);
     expect(inputFromFood(food({ name: 'Apfel' })).brand).toBe('');
   });
 
@@ -214,7 +242,7 @@ describe('knownBrands', () => {
 });
 
 describe('checkFoodValues', () => {
-  const values = (v: Partial<Record<FoodNutrientKey, string>>) => ({
+  const values = (v: Partial<Record<NutrientKey, string>>) => ({
     k: '',
     f: '',
     sf: '',
@@ -222,6 +250,7 @@ describe('checkFoodValues', () => {
     s: '',
     b: '',
     p: '',
+    o: '',
     ...v,
   });
 
@@ -234,6 +263,11 @@ describe('checkFoodValues', () => {
   it('rejects more saturated fat than fat', () => {
     expect(checkFoodValues(values({ k: '100', f: '5', sf: '6' })).kind).toBe('saturatedExceedsFat');
     expect(checkFoodValues(values({ k: '100', f: '5', sf: '5' })).kind).not.toBe('saturatedExceedsFat');
+  });
+
+  it('rejects more than 100 g fruit & vegetables per 100 g', () => {
+    expect(checkFoodValues(values({ k: '50', o: '120' })).kind).toBe('fruitVegAbove100');
+    expect(checkFoodValues(values({ k: '50', o: '100' })).kind).not.toBe('fruitVegAbove100');
   });
 
   it('rejects more sugar than carbohydrates', () => {

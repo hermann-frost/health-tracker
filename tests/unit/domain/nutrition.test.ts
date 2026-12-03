@@ -10,9 +10,9 @@ import {
   entryNutrients,
   currentSnapshot,
   type Food,
-  FOOD_NUTRIENT_KEYS,
   identityOf,
   ingredientOf,
+  isFruitVeg,
   isSnapshotOutdated,
   isLogged,
   MAX_BRAND_LENGTH,
@@ -40,7 +40,7 @@ const food = (values: Partial<Food>): Food => ({
   s: 0,
   b: 0,
   p: 0,
-  og: false,
+  o: 0,
   pl: '',
   pg: 0,
   ts: 0,
@@ -55,8 +55,10 @@ describe('nutrients', () => {
     expect(Object.keys(ZERO_NUTRIENTS).sort()).toEqual([...NUTRIENT_KEYS].sort());
   });
 
-  it('foods state every nutrient except fruit & vegetables, which come from a flag', () => {
-    expect(FOOD_NUTRIENT_KEYS).toEqual(['k', 'f', 'sf', 'c', 's', 'b', 'p']);
+  it('foods count fully, partly or not at all as fruit & vegetables', () => {
+    expect(isFruitVeg(food({ o: 100 }))).toBe(true);
+    expect(isFruitVeg(food({ o: 22 }))).toBe(true);
+    expect(isFruitVeg(food({ o: 0 }))).toBe(false);
   });
 });
 
@@ -69,12 +71,13 @@ describe('nutrient arithmetic', () => {
     expect(scaleNutrients(undefined, 3)).toEqual(ZERO_NUTRIENTS);
   });
 
-  it('computes values per gram; fruit & vegetables count 1:1', () => {
+  it('computes values per gram, including the fruit & vegetable share', () => {
     const egg = food({ k: 137, f: 9.3, sf: 2.8, c: 0.7, s: 0.7, p: 12.9 });
     const expected = { k: 1.37, f: 0.093, sf: 0.028, c: 0.007, s: 0.007, b: 0, p: 0.129, o: 0 };
     const perG = perGram(egg);
     for (const key of NUTRIENT_KEYS) expect(perG[key], key).toBeCloseTo(expected[key], 10);
-    expect(perGram(food({ k: 54, og: true })).o).toBe(1);
+    expect(perGram(food({ k: 54, o: 100 })).o).toBe(1);
+    expect(perGram(food({ k: 120, o: 22 })).o).toBeCloseTo(0.22);
   });
 
   it('computes energy from macronutrients with EU factors', () => {

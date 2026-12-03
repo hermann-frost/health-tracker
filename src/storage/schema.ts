@@ -13,7 +13,7 @@ export const STORAGE_KEY = 'health-tracker-v1';
 /** Keys used by earlier versions of the app; read once if STORAGE_KEY is empty. */
 export const LEGACY_STORAGE_KEYS: readonly string[] = ['kalorien-makros-offline-v1'];
 /** Current format version. Bump it together with a new step in ./migrations. */
-export const DATA_FORMAT_VERSION = 4;
+export const DATA_FORMAT_VERSION = 5;
 
 /** The areas of the app, each of which can be hidden. */
 export type SectionKey = 'nut' | 'steps' | 'sport' | 'weight' | 'bp';

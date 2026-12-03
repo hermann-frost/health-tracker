@@ -53,8 +53,9 @@ test.describe('Data migration', () => {
 
   test('existing foods and diary entries get 0 g saturated fat, everything else stays', async ({ app }) => {
     const data = await storedData(app);
-    expect(data.v).toBe(4);
-    expect(data.foods!.f1).toEqual({ ...version3.foods.f1, sf: 0 });
+    expect(data.v).toBe(5);
+    const { og: _switch, ...skyr } = version3.foods.f1;
+    expect(data.foods!.f1).toEqual({ ...skyr, sf: 0, o: 0 });
     const [entry] = (data.days![TODAY] as { entries: Array<{ per: Record<string, number> }> }).entries;
     expect(entry!.per).toEqual({ ...version3.days[TODAY]!.entries[0]!.per, sf: 0 });
     expect((data.goals as { k: number }).k).toBe(2000);

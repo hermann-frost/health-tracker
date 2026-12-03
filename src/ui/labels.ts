@@ -71,3 +71,6 @@ export const SUPP_LABELS: Readonly<Record<SuppTime, string>> = { am: 'Morgens', 
 
 /** Name of the iOS Shortcut that copies the step counts (the user creates it with this name). */
 export const STEPS_SHORTCUT_NAME = 'Schritte holen';
+
+/** Amount the water field starts with, so + and − work right away (ml). */
+export const DEFAULT_WATER_STEP_ML = 100;

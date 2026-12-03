@@ -15,6 +15,7 @@ import {
   type Food,
   type FoodIdentity,
   identityOf,
+  MAX_FRUIT_VEG,
   MAX_NAME_LENGTH,
   MEAL_IDS,
   type MealId,
@@ -70,12 +71,12 @@ export function sanitizeIdentity(v: UnknownRecord): FoodIdentity {
 }
 
 export function sanitizeFood(v: UnknownRecord): Food {
-  const { o: _fruitVeg, ...nutrients } = sanitizeNutrients(v); // fruit & veg comes from `og`
+  const nutrients = sanitizeNutrients(v);
   return {
     ...sanitizeIdentity(v),
     u: unitOf({ u: String(v.u) }),
     ...nutrients,
-    og: Boolean(v.og),
+    o: Math.min(MAX_FRUIT_VEG, Math.max(0, nutrients.o)),
     pl: text(v.pl, 40),
     pg: parseNumber(v.pg),
     ts: parseNumber(v.ts) || Date.now(),

@@ -14,6 +14,7 @@ import {
   dayTotal,
   dishPerPortion,
   entryNutrients,
+  isFruitVeg,
   type DayLog,
   type DiaryEntry,
   isLogged,
@@ -101,12 +102,12 @@ export class NutritionView implements View {
       ${this.weekStrip(day, today, kcalGoal)}
       ${this.waterBand(data.days[day])}
       ${this.calorieBand(total.k, kcalGoal)}
-      <section class="figs"><div class="macros">${this.figure('Protein', 'Protein', 'p', total.p, ctx.goal('p'))}${this.figure('Kohlenhydrate', 'KH', 'c', total.c, ctx.goal('c'))}${this.figure('Fett', 'Fett', 'f', total.f, ctx.goal('f'))}</div>
-      <div class="macros two">${this.figure('Zucker', 'Zucker', 'ink', total.s, ctx.goal('s'), true)}${this.figure('Gesättigte Fettsäuren', 'Ges. Fettsäuren', 'ink', total.sf, ctx.goal('sf'), true)}</div>
-      <div class="macros two">${this.figure('Ballaststoffe', 'Ballaststoffe', 'fib', total.b, ctx.goal('b'))}${this.figure('Obst & Gemüse', 'Obst & Gemüse', 'veg', total.o, ctx.goal('o'))}</div></section>
+      <section class="figs"><div class="macros">${this.figure('Kohlenhydrate', 'KH', 'c', total.c, ctx.goal('c'))}${this.figure('Protein', 'Protein', 'p', total.p, ctx.goal('p'))}${this.figure('Fett', 'Fett', 'f', total.f, ctx.goal('f'))}</div>
+      <div class="macros one">${this.figure('Obst & Gemüse', 'Obst & Gemüse', 'veg', total.o, ctx.goal('o'))}</div>
+      <div class="macros">${this.figure('Zucker', 'Zucker', 'ink', total.s, ctx.goal('s'), true)}${this.figure('Ballaststoffe', 'Ballastst.', 'fib', total.b, ctx.goal('b'))}${this.figure('Ges. Fettsäuren', 'Ges. Fett', 'ink', total.sf, ctx.goal('sf'), true)}</div>
+      ${this.suppsSection(data.days[day])}</section>
       ${libraryEmpty && !entries.length ? html`<div class="empty"><h3>Leg los mit deinen Lebensmitteln</h3><p>Trag ein, was du isst, mit den Nährwerten pro 100 g von der Verpackung. Daraus kannst du auch Gerichte bauen.</p><div class="acts"><button class="btn pri" data-act="newfood">Lebensmittel anlegen</button><button class="btn" data-act="seed">Beispiele laden</button></div></div>` : ''}
-      ${MEAL_IDS.map((meal) => this.mealSection(meal, entries))}
-      ${this.suppsSection(data.days[day])}`;
+      ${MEAL_IDS.map((meal) => this.mealSection(meal, entries))}`;
   }
 
   private dayTitle(day: DateKey, today: DateKey): string {
@@ -132,7 +133,7 @@ export class NutritionView implements View {
     const goal = this.ctx.goal('w');
     const water = waterOf(day);
     return html`<section class="band" aria-label="Wasser"><div class="ml"><i style="background:var(--wat)"></i>Wasser</div><div class="mv">${formatLiters(water)}<small> / ${formatLiters(goal)} l</small></div><div class="bar"><span style="width:${Math.min(100, (water / goal) * 100).toFixed(1)}%;background:var(--wat)"></span></div>
-      <div class="wctl"><button class="icon" data-act="wsub" aria-label="Menge abziehen">${ICONS.minus}</button><input id="wml" inputmode="numeric" enterkeyhint="done" placeholder="Menge in ml" aria-label="Wassermenge in Milliliter" autocomplete="off"><button class="icon" data-act="wplus" aria-label="Menge hinzufügen">${ICONS.plus}</button></div></section>`;
+      <div class="wctl"><button class="icon" data-act="wsub" aria-label="Menge abziehen">${ICONS.minus}</button><input id="wml" inputmode="numeric" enterkeyhint="done" value="${this.ctx.state.waterAmount}" placeholder="Menge in ml" aria-label="Wassermenge in Milliliter" autocomplete="off"><button class="icon" data-act="wplus" aria-label="Menge hinzufügen">${ICONS.plus}</button></div></section>`;
   }
 
   /** Calories of the day against the goal, shown like the other figures. */
@@ -332,7 +333,7 @@ export class NutritionView implements View {
     if (!list.length) return html`<p class="hint">Nichts gefunden für „${query}“.</p>`;
     return html`<ul class="list">${list.map(([id, f]) => {
       const u = unitOf(f);
-      return html`<li><button class="row" data-act="editfood" data-id="${id}"><span class="rn">${fruitVegDot(f.og)}${f.name}</span><span class="rs">${brandPrefix(f.brand)}<span class="nw">pro 100 ${u}</span> · <span class="nw">${macroLine(f)}</span>${f.s || f.b ? html` · <span class="nw">Zucker ${formatNumber(f.s, 1)} · Ballastst. ${formatNumber(f.b, 1)}</span>` : ''}${f.pl && f.pg > 0 ? html` · <span class="nw">1 ${f.pl} = ${formatNumber(f.pg)} ${u}</span>` : ''}</span><span class="rk">${formatNumber(f.k)}<small> kcal</small></span></button></li>`;
+      return html`<li><button class="row" data-act="editfood" data-id="${id}"><span class="rn">${fruitVegDot(isFruitVeg(f))}${f.name}</span><span class="rs">${brandPrefix(f.brand)}<span class="nw">pro 100 ${u}</span> · <span class="nw">${macroLine(f)}</span>${f.s || f.b ? html` · <span class="nw">Zucker ${formatNumber(f.s, 1)} · Ballastst. ${formatNumber(f.b, 1)}</span>` : ''}${f.pl && f.pg > 0 ? html` · <span class="nw">1 ${f.pl} = ${formatNumber(f.pg)} ${u}</span>` : ''}</span><span class="rk">${formatNumber(f.k)}<small> kcal</small></span></button></li>`;
     })}</ul><p class="count">${all.length} Lebensmittel · <i class="ogd"></i>zählt zu Obst &amp; Gemüse</p>`;
   }
 
@@ -424,6 +425,10 @@ export class NutritionView implements View {
   }
 
   handleInput(element: HTMLInputElement | HTMLTextAreaElement): boolean {
+    if (element.id === 'wml') {
+      this.ctx.state.waterAmount = element.value;
+      return true;
+    }
     if (element.id === 'qf') {
       this.ctx.state.foodQuery = element.value;
       document.getElementById('fl')!.innerHTML = this.foodList().value;

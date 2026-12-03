@@ -27,6 +27,7 @@ export class SheetHost {
     const wasOpen = this.isOpen;
     this.active = sheet;
     if (!wasOpen) this.panel.style.animation = '';
+    this.panel.classList.toggle('tall', Boolean(sheet.tall));
     this.root.hidden = false;
     this.redraw(focusId);
   }

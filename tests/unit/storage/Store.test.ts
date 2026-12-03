@@ -46,7 +46,7 @@ describe('Store', () => {
       s: 4,
       b: 0,
       p: 11,
-      og: false,
+      og: true,
       pl: '',
       pg: 0,
       ts: 1,
@@ -54,10 +54,12 @@ describe('Store', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ foods: { f1: food } }));
     const store = new Store(storage);
     store.load();
-    expect(store.data.foods.f1).toEqual({ ...food, sf: 0 });
+    const { og: _switch, ...rest } = food;
+    expect(store.data.foods.f1).toEqual({ ...rest, sf: 0, o: 100 });
     const written = JSON.parse(storage.getItem(STORAGE_KEY)!);
     expect(written.v).toBe(DATA_FORMAT_VERSION);
-    expect(written.foods.f1.sf).toBe(0);
+    expect(written.foods.f1).toMatchObject({ sf: 0, o: 100 });
+    expect(written.foods.f1).not.toHaveProperty('og');
   });
 
   it('does not rewrite data that is already in the current format', () => {

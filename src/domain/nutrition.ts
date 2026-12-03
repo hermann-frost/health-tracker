@@ -41,12 +41,10 @@ export const NUTRIENT_KEYS = [
   'o',
 ] as const satisfies readonly (keyof Nutrients)[];
 
-/** Nutrients a food states per 100 g/ml (fruit & vegetables come from the food's flag instead). */
-export type FoodNutrients = Omit<Nutrients, 'o'>;
-export type FoodNutrientKey = keyof FoodNutrients;
-export const FOOD_NUTRIENT_KEYS: readonly FoodNutrientKey[] = NUTRIENT_KEYS.filter(
-  (key): key is FoodNutrientKey => key !== 'o',
-);
+export type NutrientKey = (typeof NUTRIENT_KEYS)[number];
+
+/** At most the whole 100 g (or ml) of a food can count as fruit & vegetables. */
+export const MAX_FRUIT_VEG = 100;
 
 export const ZERO_NUTRIENTS: Readonly<Nutrients> = Object.freeze({
   k: 0,
@@ -71,12 +69,13 @@ export interface FoodIdentity {
   brand?: string;
 }
 
-/** A food from the user's library. Nutrient values are per 100 g (or 100 ml). */
-export interface Food extends FoodIdentity, FoodNutrients {
+/**
+ * A food from the user's library. Nutrient values are per 100 g (or 100 ml); `o` is how much of
+ * these 100 counts as fruit & vegetables (100 for an apple, e.g. 22 for a ready meal, 0 for bread).
+ */
+export interface Food extends FoodIdentity, Nutrients {
   /** Reference unit: values are per 100 of this unit */
   u: Unit;
-  /** Counts as fruit & vegetables */
-  og: boolean;
   /** Optional portion name, e.g. "Stück" */
   pl: string;
   /** Portion size in the reference unit (0 = no portion) */
@@ -181,11 +180,16 @@ export function unitOf(item: { u?: string }): Unit {
   return item.u === 'ml' ? 'ml' : 'g';
 }
 
-/** Nutrients per gram (or ml) of a food. Fruit & vegetables count 1:1 if the food is flagged. */
-export function perGram(food: FoodNutrients & Pick<Food, 'og'>): Nutrients {
-  const result: Nutrients = { ...ZERO_NUTRIENTS, o: food.og ? 1 : 0 };
-  for (const key of FOOD_NUTRIENT_KEYS) result[key] = parseNumber(food[key]) / 100;
+/** Nutrients per gram (or ml) of a food. */
+export function perGram(food: Nutrients): Nutrients {
+  const result: Nutrients = { ...ZERO_NUTRIENTS };
+  for (const key of NUTRIENT_KEYS) result[key] = parseNumber(food[key]) / 100;
   return result;
+}
+
+/** True if (part of) the food counts as fruit & vegetables. */
+export function isFruitVeg(food: Pick<Food, 'o'>): boolean {
+  return food.o > 0;
 }
 
 /** Total nutrients of a whole dish, using current food values where the food still exists. */

@@ -2,7 +2,7 @@ import type { DateKey } from '../../core/dates';
 import { formatNumber } from '../../core/format';
 import { html, type SafeHtml } from '../../core/html';
 import { compareByName, matchesSearch } from '../../domain/foodLibrary';
-import { dishPerPortion, type FoodIdentity, type MealId, unitOf } from '../../domain/nutrition';
+import { dishPerPortion, type FoodIdentity, isFruitVeg, type MealId, unitOf } from '../../domain/nutrition';
 import { brandPrefix, fruitVegDot, sheetHeader } from '../components';
 import { ICONS } from '../icons';
 import { MEAL_LABELS } from '../labels';
@@ -21,6 +21,8 @@ interface PickItem extends FoodIdentity {
 
 /** Chooses a food or dish to add to a meal. Recently used items come first. */
 export class PickSheet implements Sheet {
+  /** Stays put while the results change, so the search field never slides under the keyboard. */
+  readonly tall = true;
   query = '';
   private readonly lastUsed: ReadonlyMap<string, DateKey>;
 
@@ -60,7 +62,7 @@ export class PickSheet implements Sheet {
           name: f.name,
           brand: f.brand,
           kcal: f.k,
-          fruitVeg: f.og,
+          fruitVeg: isFruitVeg(f),
           sub: html`${brandPrefix(f.brand)}<span class="nw">pro 100 ${u}</span>${f.pl && f.pg > 0 ? html` · <span class="nw">1 ${f.pl} = ${formatNumber(f.pg)} ${u}</span>` : ''}`,
         };
       }),

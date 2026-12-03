@@ -27,6 +27,8 @@ export interface UiState {
   ranges: Record<RangeSection, RangeState>;
   foodQuery: string;
   dishQuery: string;
+  /** Amount in the water field (ml, as typed); kept while the app is open */
+  waterAmount: string;
 }
 
 export interface Environment {
@@ -70,4 +72,6 @@ export interface Sheet extends Interactive {
   render(): SafeHtml;
   /** Sheet to return to with the back button. */
   readonly previous?: Sheet;
+  /** Full height, so the layout does not move while its content changes (e.g. search results). */
+  readonly tall?: boolean;
 }

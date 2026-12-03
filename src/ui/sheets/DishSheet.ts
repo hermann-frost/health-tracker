@@ -7,6 +7,7 @@ import {
   type DishItem,
   dishTotal,
   ingredientOf,
+  isFruitVeg,
   portionCount,
   scaleNutrients,
   unitOf,
@@ -44,7 +45,7 @@ export class DishSheet implements Sheet {
         draft.items.length
           ? draft.items.map((item, i) => {
               const food = foods[item.id];
-              const fruitVeg = food ? food.og : item.per.o > 0;
+              const fruitVeg = food ? isFruitVeg(food) : item.per.o > 0;
               const shown = food ?? item;
               return html`<li><span class="rn">${fruitVegDot(fruitVeg)}${shown.name}${shown.brand ? html` <small class="brand-name">${shown.brand}</small>` : ''}${food ? '' : html` <small>gelöscht</small>`}</span><span class="iu sm"><input id="dg-${i}" data-i="${i}" inputmode="decimal" value="${toInputValue(item.g)}" aria-label="Menge ${foodLabel(shown)}"><em>${food ? unitOf(food) : item.u}</em></span><button class="icon sm" data-act="dri" data-i="${i}" aria-label="${foodLabel(shown)} entfernen">${ICONS.close}</button></li>`;
             })
@@ -73,7 +74,7 @@ export class DishSheet implements Sheet {
     if (!list.length) return html`<p class="hint">Nichts gefunden.</p>`;
     return html`<ul class="list">${list.map(
       ([id, f]) =>
-        html`<li><button class="row" data-act="ding" data-id="${id}"><span class="rn">${fruitVegDot(f.og)}${f.name}</span><span class="rs">${brandPrefix(f.brand)}<span class="nw">pro 100 ${unitOf(f)}</span></span><span class="rk">${formatNumber(f.k)}<small> kcal</small></span></button></li>`,
+        html`<li><button class="row" data-act="ding" data-id="${id}"><span class="rn">${fruitVegDot(isFruitVeg(f))}${f.name}</span><span class="rs">${brandPrefix(f.brand)}<span class="nw">pro 100 ${unitOf(f)}</span></span><span class="rk">${formatNumber(f.k)}<small> kcal</small></span></button></li>`,
     )}</ul>`;
   }
 

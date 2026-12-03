@@ -9,7 +9,7 @@ import type { SectionKey } from '../storage/schema';
 import type { Store } from '../storage/Store';
 import { ChartRegistry } from './charts/ChartRegistry';
 import { TAB_ICONS } from './icons';
-import { STEPS_SHORTCUT_NAME } from './labels';
+import { DEFAULT_WATER_STEP_ML, STEPS_SHORTCUT_NAME } from './labels';
 import { importSteps } from './shared';
 import { StepsPasteSheet } from './sheets/StepsPasteSheet';
 import { SheetHost } from './SheetHost';
@@ -77,6 +77,7 @@ export class App implements AppContext {
       },
       foodQuery: '',
       dishQuery: '',
+      waterAmount: String(DEFAULT_WATER_STEP_ML),
     };
     this.sheets = new SheetHost(el.sheet, el.sheetContent, el.sheetPanel);
     this.toastBox = new Toast(el.toast);

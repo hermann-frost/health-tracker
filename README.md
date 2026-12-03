@@ -103,12 +103,12 @@ One JSON document with its format version in `v` ([`src/storage/schema.ts`](src/
 
 ```jsonc
 {
-  "v": 4,
+  "v": 5,
   "goals": { "k": 2200, "p": 140, "c": 240, "f": 70, "sf": 24, "s": 50, "b": 30, "o": 550, "w": 1500,
              "steps": 8000, "sportMin": 150, "height": 0, "wGoal": 0 },
   "prefs": { "nut": true, "steps": true, "sport": true, "weight": true, "bp": true, "collapsedMeals": ["b"] },
   "foods":    { "<id>": { "name": "Skyr natur", "brand": "Arla", "u": "g", "k": 63, "f": 0.2, "sf": 0.1, "c": 4, "s": 4,
-                          "b": 0, "p": 11, "og": false, "pl": "Becher", "pg": 450, "ts": 1764500000000 } },
+                          "b": 0, "p": 11, "o": 0, "pl": "Becher", "pg": 450, "ts": 1764500000000 } },
   "dishes":   { "<id>": { "name": "…", "n": 2, "items": [{ "id": "<food id>", "name": "…", "brand": "…", "g": 200, "u": "g", "per": { … } }] } },
   "days":     { "2026-11-30": { "date": "2026-11-30", "w": 750, "supps": ["am"], "entries": [ … ] } },
   "steps":    { "2026-11-30": 8421 },
@@ -120,7 +120,9 @@ One JSON document with its format version in `v` ([`src/storage/schema.ts`](src/
 
 Nutrient keys are short for compactness and compatibility with existing backups: `k` kcal, `f` fat,
 `sf` saturated fat (part of fat), `c` carbohydrates, `s` sugar (part of carbohydrates), `b` fibre,
-`p` protein, `o` fruit & vegetables (g). Food values are per 100 g/ml. `prefs.collapsedMeals` lists
+`p` protein, `o` fruit & vegetables (g). Food values are per 100 g/ml; a food's `o` says how
+much of these 100 counts as fruit & vegetables (100 for an apple, e.g. 22 for a ready meal with
+vegetables, 0 for bread). `prefs.collapsedMeals` lists
 the meals collapsed in the diary (`b` breakfast, `l` lunch, `d` dinner, `s` snacks). `days.*.w` is
 the water in ml, `days.*.supps` the times supplements were taken (`am` morning, `pm` evening; left
 out when none).
@@ -140,7 +142,8 @@ instead of being overwritten. Moving to IndexedDB would be the next step if that
 
 Every change to the shape of the data bumps `DATA_FORMAT_VERSION` and adds one step to
 [`src/storage/migrations.ts`](src/storage/migrations.ts) that upgrades documents of the previous
-version (e.g. version 4: every existing food, dish ingredient and diary entry gets `sf: 0`). The
+version (version 4: every existing food, dish ingredient and diary entry gets `sf: 0`; version 5:
+the switch `og` of a food becomes the amount `o`, 100 or 0). The
 store runs the steps when the app starts and writes the upgraded data back immediately; backup
 import runs them before validating. The rest of the app only ever sees the current format, so it
 needs no fallbacks for old data. Documents without `v` are treated as version 3 (data from app

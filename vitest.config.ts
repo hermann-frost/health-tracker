@@ -15,6 +15,7 @@ export default defineConfig({
         'src/storage/**',
         'src/platform/shortcuts.ts',
         'src/platform/PendingFlag.ts',
+        'src/platform/viewportFit.ts',
         'src/ui/text.ts',
         'build/csp.ts',
         'build/service-worker.ts',

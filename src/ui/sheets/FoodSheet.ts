@@ -11,13 +11,19 @@ import {
   inputFromFood,
   knownBrands,
 } from '../../domain/foodLibrary';
-import { type FoodNutrientKey, MAX_BRAND_LENGTH, MAX_NAME_LENGTH, type MealId } from '../../domain/nutrition';
+import {
+  MAX_BRAND_LENGTH,
+  MAX_FRUIT_VEG,
+  MAX_NAME_LENGTH,
+  type MealId,
+  type NutrientKey,
+} from '../../domain/nutrition';
 import { deleteButton, sheetHeader } from '../components';
 import type { ActionData, AppContext, Sheet } from '../types';
 import { AmountSheet } from './AmountSheet';
 
 /** Rows in the order of the nutrition table on food packaging. */
-const ROWS: ReadonlyArray<[FoodNutrientKey, string, string]> = [
+const ROWS: ReadonlyArray<[Exclude<NutrientKey, 'o'>, string, string]> = [
   ['k', 'Energie', 'kcal'],
   ['f', 'Fett', 'g'],
   ['sf', 'davon gesättigte Fettsäuren', 'g'],
@@ -28,7 +34,7 @@ const ROWS: ReadonlyArray<[FoodNutrientKey, string, string]> = [
 ];
 
 /** Rows that are part of the row above ("davon …"), shown indented. */
-const PART_OF: Partial<Record<FoodNutrientKey, FoodNutrientKey>> = { sf: 'f', s: 'c' };
+const PART_OF: Partial<Record<NutrientKey, NutrientKey>> = { sf: 'f', s: 'c' };
 
 /** Text fields of the form, by element id. */
 const TEXT_FIELDS: ReadonlyArray<[id: string, key: Exclude<keyof FoodInput, 'u' | 'og'>]> = [
@@ -36,6 +42,7 @@ const TEXT_FIELDS: ReadonlyArray<[id: string, key: Exclude<keyof FoodInput, 'u' 
   ['fe-brand', 'brand'],
   ['fe-pl', 'pl'],
   ['fe-pg', 'pg'],
+  ['fe-o', 'o'],
   ...ROWS.map(([key]) => [`fe-${key}`, key] as [string, typeof key]),
 ];
 
@@ -66,16 +73,23 @@ export class FoodSheet implements Sheet {
       )}</div>
       <p class="hint" id="fe-hint">${this.hint()}</p>
       <button class="tog" data-act="og" aria-pressed="${d.og ? 'true' : 'false'}"><span><b>Zählt zu Obst &amp; Gemüse</b><small>Die Menge geht in deine Tagessumme Obst &amp; Gemüse ein.</small></span><span class="sw"></span></button>
+      ${
+        d.og
+          ? html`<label class="r fv" for="fe-o"><span>Davon Obst &amp; Gemüse pro 100 ${d.u}<small>Bei Fertiggerichten nur der Anteil laut Zutatenliste, z. B. 22 g</small></span><span class="iu"><input id="fe-o" inputmode="decimal" value="${d.o}" placeholder="${MAX_FRUIT_VEG}"><em>g</em></span></label>`
+          : ''
+      }
       <div class="f">Portion (optional), damit du z. B. „1 Stück“ statt Gramm eintragen kannst</div>
       <div class="grid2 pl"><input id="fe-pl" value="${d.pl}" placeholder="z. B. Stück, Scheibe, EL" aria-label="Name der Portion" autocomplete="off"><span class="iu"><input id="fe-pg" inputmode="decimal" value="${d.pg}" placeholder="Menge" aria-label="Menge pro Portion"><em>${d.u}</em></span></div>
       <div class="acts end">${this.id ? deleteButton('delfood', this.confirmDelete) : ''}<button class="btn pri" data-act="savefood">Speichern</button></div>`;
   }
 
   private hint(): string {
-    const check = checkFoodValues(this.draft);
+    const check = checkFoodValues({ ...this.draft, o: this.draft.og ? this.draft.o : '' });
     switch (check.kind) {
       case 'saturatedExceedsFat':
         return 'Gesättigte Fettsäuren sind Teil des Fetts und können nicht mehr sein. Prüfe die Werte noch einmal.';
+      case 'fruitVegAbove100':
+        return `Von 100 ${this.draft.u} können höchstens ${MAX_FRUIT_VEG} g Obst & Gemüse sein. Mehr wird nicht gezählt.`;
       case 'sugarExceedsCarbs':
         return 'Zucker ist Teil der Kohlenhydrate und kann nicht größer sein. Prüfe die Werte noch einmal.';
       case 'kcalFromMacros':
@@ -94,7 +108,7 @@ export class FoodSheet implements Sheet {
     }
   }
 
-  handleAction(action: string, data: ActionData, element: HTMLElement): boolean {
+  handleAction(action: string, data: ActionData): boolean {
     switch (action) {
       case 'fu':
         this.readInputs();
@@ -104,7 +118,9 @@ export class FoodSheet implements Sheet {
       case 'og':
         this.readInputs();
         this.draft.og = !this.draft.og;
-        element.setAttribute('aria-pressed', String(this.draft.og));
+        // Switched on: the whole amount counts until the user enters less.
+        if (this.draft.og && !this.draft.o.trim()) this.draft.o = String(MAX_FRUIT_VEG);
+        this.ctx.sheets.redraw();
         return true;
       case 'savefood':
         this.save();

@@ -6,14 +6,16 @@ import { parseNumber, toInputValue } from '../core/format';
 import {
   energyFromNutrients,
   type Food,
-  FOOD_NUTRIENT_KEYS,
   type FoodIdentity,
-  type FoodNutrientKey,
-  type FoodNutrients,
   type FoodLibrary,
   identityOf,
+  isFruitVeg,
+  MAX_FRUIT_VEG,
   MAX_NAME_LENGTH,
   normalizeBrand,
+  NUTRIENT_KEYS,
+  type NutrientKey,
+  type Nutrients,
   type Unit,
   unitOf,
 } from './nutrition';
@@ -91,8 +93,11 @@ export function knownBrands(foods: FoodLibrary): string[] {
 
 // ---------- Form input ----------
 
-/** Raw values of the food form, as typed (decimal comma allowed, empty = 0). */
-export interface FoodInput extends Record<FoodNutrientKey | 'pg', string> {
+/**
+ * Raw values of the food form, as typed (decimal comma allowed, empty = 0). `og` is the switch
+ * "counts as fruit & vegetables"; `o` how much of 100 g/ml counts (empty = all of it).
+ */
+export interface FoodInput extends Record<NutrientKey | 'pg', string> {
   name: string;
   brand: string;
   u: Unit;
@@ -108,7 +113,7 @@ export const EMPTY_FOOD_INPUT: Readonly<FoodInput> = Object.freeze({
   og: false,
   pl: '',
   pg: '',
-  ...(Object.fromEntries(FOOD_NUTRIENT_KEYS.map((key) => [key, ''])) as Record<FoodNutrientKey, string>),
+  ...(Object.fromEntries(NUTRIENT_KEYS.map((key) => [key, ''])) as Record<NutrientKey, string>),
 });
 
 /** Form values for editing an existing food. */
@@ -118,12 +123,20 @@ export function inputFromFood(food: Food): FoodInput {
     name: food.name,
     brand: food.brand ?? '',
     u: unitOf(food),
-    og: food.og,
+    og: isFruitVeg(food),
     pl: food.pl,
     pg: food.pg > 0 ? toInputValue(food.pg) : '',
   };
-  for (const key of FOOD_NUTRIENT_KEYS) input[key] = toInputValue(food[key]);
+  for (const key of NUTRIENT_KEYS) input[key] = toInputValue(food[key]);
+  if (!input.og) input.o = '';
   return input;
+}
+
+/** Grams of fruit & vegetables per 100 g/ml from the form: all if switched on and left empty. */
+export function fruitVegFromInput(input: Pick<FoodInput, 'og' | 'o'>): number {
+  if (!input.og) return 0;
+  if (!input.o.trim()) return MAX_FRUIT_VEG;
+  return Math.min(MAX_FRUIT_VEG, Math.max(0, parseNumber(input.o)));
 }
 
 export type FoodInputResult = { ok: true; food: Food } | { ok: false; error: 'nameMissing' };
@@ -136,8 +149,9 @@ export function foodFromInput(input: FoodInput, now: number): FoodInputResult {
   const name = input.name.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME_LENGTH);
   if (!name) return { ok: false, error: 'nameMissing' };
   const values = Object.fromEntries(
-    FOOD_NUTRIENT_KEYS.map((key) => [key, Math.max(0, parseNumber(input[key]))]),
-  ) as unknown as FoodNutrients;
+    NUTRIENT_KEYS.map((key) => [key, Math.max(0, parseNumber(input[key]))]),
+  ) as unknown as Nutrients;
+  values.o = fruitVegFromInput(input);
   if (!input.k.trim()) values.k = Math.round(energyFromNutrients(values));
   const portionName = input.pl.trim();
   const portionSize = parseNumber(input.pg);
@@ -148,7 +162,6 @@ export function foodFromInput(input: FoodInput, now: number): FoodInputResult {
       ...identityOf({ name, brand: input.brand }),
       u: input.u,
       ...values,
-      og: input.og,
       pl: hasPortion ? portionName : '',
       pg: hasPortion ? portionSize : 0,
       ts: now,
@@ -160,21 +173,24 @@ export type FoodValueCheck =
   | { kind: 'ok' }
   | { kind: 'saturatedExceedsFat' }
   | { kind: 'sugarExceedsCarbs' }
+  | { kind: 'fruitVegAbove100' }
   | { kind: 'kcalFromMacros'; kcal: number }
   | { kind: 'kcalMismatch'; kcal: number };
 
 /**
- * Plausibility check of the nutrient values while typing (per 100 g/ml): parts cannot exceed
- * their whole (saturated fat ≤ fat, sugar ≤ carbohydrates), and energy should match the macros.
+ * Plausibility check of the values while typing (per 100 g/ml): parts cannot exceed their whole
+ * (saturated fat ≤ fat, sugar ≤ carbohydrates, fruit & vegetables ≤ 100 g), and energy should
+ * match the macros.
  */
-export function checkFoodValues(input: Readonly<Record<FoodNutrientKey, unknown>>): FoodValueCheck {
-  const [p, c, f, b, s, sf] = (['p', 'c', 'f', 'b', 's', 'sf'] as const).map((key) =>
+export function checkFoodValues(input: Readonly<Partial<Record<NutrientKey, unknown>>>): FoodValueCheck {
+  const [p, c, f, b, s, sf, o] = (['p', 'c', 'f', 'b', 's', 'sf', 'o'] as const).map((key) =>
     parseNumber(input[key]),
   );
   const kcal = energyFromNutrients({ p: p!, c: c!, f: f!, b: b! });
   const kcalText = String(input.k ?? '').trim();
   if (sf! > f! && f! > 0) return { kind: 'saturatedExceedsFat' };
   if (s! > c! && c! > 0) return { kind: 'sugarExceedsCarbs' };
+  if (o! > MAX_FRUIT_VEG) return { kind: 'fruitVegAbove100' };
   if (!kcalText && kcal > 0) return { kind: 'kcalFromMacros', kcal };
   const k = parseNumber(kcalText);
   if (kcalText && kcal > 0 && Math.abs(kcal - k) / Math.max(1, k) > 0.15)

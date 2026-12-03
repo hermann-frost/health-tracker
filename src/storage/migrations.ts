@@ -8,6 +8,7 @@
  *
  * Steps work on plain JSON (old shapes have no TypeScript types) and must not mutate their input.
  */
+import { MAX_FRUIT_VEG } from '../domain/nutrition';
 import { DATA_FORMAT_VERSION } from './schema';
 
 export type JsonRecord = Record<string, unknown>;
@@ -71,6 +72,13 @@ export const MIGRATIONS: readonly Migration[] = [
         updateList(day, 'entries', (entry) => setNested(entry, 'per', 'sf', 0)),
       );
     },
+  },
+  {
+    to: 5,
+    description:
+      'Fruit & vegetables per food: the switch `og` becomes the amount `o` in g per 100 g/ml (100 if it was on, 0 if off).',
+    up: (doc) =>
+      updateRecords(doc, 'foods', ({ og, ...food }) => ({ ...food, o: og === true ? MAX_FRUIT_VEG : 0 })),
   },
 ];
 

@@ -24,7 +24,7 @@ function sampleData(): AppData {
     s: 10.3,
     b: 2,
     p: 0.3,
-    og: true,
+    o: 100,
     pl: 'Stück',
     pg: 150,
     ts: 1,
@@ -40,7 +40,7 @@ function sampleData(): AppData {
     s: 4,
     b: 0,
     p: 11,
-    og: false,
+    o: 0,
     pl: 'Becher',
     pg: 450,
     ts: 2,
@@ -279,6 +279,31 @@ describe('parseBackup', () => {
     const [skyr, apple] = days!['2026-11-30']!.entries;
     expect(skyr!.brand).toBe('Arla');
     expect(apple).not.toHaveProperty('brand');
+  });
+
+  it('keeps the fruit & vegetable share between 0 and 100 g', () => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        v: 5,
+        foods: {
+          a: { name: 'Pfanne', o: 22 },
+          b: { name: 'Zu viel', o: 250 },
+          c: { name: 'Kaputt', o: 'x' },
+        },
+      }),
+    );
+    if (!parsed.ok) throw new Error('expected ok');
+    expect(Object.values(parsed.content.foods!).map((food) => food.o)).toEqual([22, 100, 0]);
+  });
+
+  it('turns the fruit & vegetable switch of older backups into an amount', () => {
+    const parsed = parseBackup(
+      JSON.stringify({ v: 4, foods: { a: { name: 'Apfel', og: true }, b: { name: 'Brot', og: false } } }),
+    );
+    if (!parsed.ok) throw new Error('expected ok');
+    expect(parsed.content.foods!.a).toMatchObject({ o: 100 });
+    expect(parsed.content.foods!.b).toMatchObject({ o: 0 });
+    expect(parsed.content.foods!.a).not.toHaveProperty('og');
   });
 
   it('keeps only valid supplement marks', () => {

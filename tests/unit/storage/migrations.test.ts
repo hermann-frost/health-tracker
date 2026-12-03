@@ -113,12 +113,23 @@ describe('migrateDocument', () => {
     expect(data.days['2026-11-30']!.entries[0]!.per.sf).toBe(0);
   });
 
+  it('upgrades version 4: the fruit & vegetable switch becomes an amount per 100 g', () => {
+    const data = normalizeData(migrateDocument(version3Document()).doc);
+    expect(data.foods.f1!.o).toBe(0); // was og: false
+    expect(data.foods.f2!.o).toBe(100); // was og: true
+    for (const food of Object.values(data.foods)) expect(food).not.toHaveProperty('og');
+    // diary snapshots already store the share per gram and stay as they are
+    expect(data.days['2026-11-30']!.entries[0]!.per.o).toBe(1);
+  });
+
   it('keeps everything else as it was', () => {
     const original = version3Document();
     const data = normalizeData(migrateDocument(original).doc);
-    const { sf, ...skyr } = data.foods.f1!;
+    const { sf, o, ...skyr } = data.foods.f1!;
     expect(sf).toBe(0);
-    expect(skyr).toEqual(original.foods.f1);
+    expect(o).toBe(0);
+    const { og: _switch, ...originalSkyr } = original.foods.f1;
+    expect(skyr).toEqual(originalSkyr);
     const { sf: entrySf, ...entryPer } = data.days['2026-11-30']!.entries[0]!.per;
     expect(entrySf).toBe(0);
     expect(entryPer).toEqual(original.days['2026-11-30'].entries[0]!.per);

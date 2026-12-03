@@ -222,7 +222,7 @@ test.describe('Ernährung · gesättigte Fettsäuren', () => {
     await app.getByRole('button', { name: 'Tagebuch' }).click();
     await logFood(app, 'Frühstück', 'butter', '20');
 
-    const figure = app.locator('.figs .macros > div', { hasText: /Fettsäuren/ });
+    const figure = app.locator('.figs .macros > div', { hasText: /Ges\. Fett/ });
     await expect(figure.locator('.mv')).toHaveText('10 / 24 g');
     await logFood(app, 'Mittagessen', 'butter', '30');
     await expect(figure.locator('.mv')).toHaveText('26 / 24 g');
@@ -305,7 +305,7 @@ test.describe('Ernährung · Einträge nachträglich aktualisieren', () => {
 
   test('an entry keeps its values until you take over the changed food values', async ({ app }) => {
     await editFood(app, { sf: '52' });
-    const figure = app.locator('.figs .macros > div', { hasText: /Fettsäuren/ });
+    const figure = app.locator('.figs .macros > div', { hasText: /Ges\. Fett/ });
     await expect(figure.locator('.mv')).toHaveText('0 / 24 g'); // history is not changed silently
 
     await openEntry(app);
@@ -409,5 +409,115 @@ test.describe('Ernährung · Kalorien und Supps', () => {
     await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
     const day = (await storedData(app)).days![TODAY] as { w: number; supps: string[] };
     expect(day).toMatchObject({ w: 750, supps: ['pm'] });
+  });
+});
+
+test.describe('Ernährung · Übersicht des Tages', () => {
+  test.beforeEach(async ({ app }) => {
+    await openTab(app, 'Ernährung');
+  });
+
+  const top = async (locator: import('@playwright/test').Locator) => (await locator.boundingBox())!.y;
+  const figure = (app: Page, label: RegExp) => app.locator('.figs .macros > div', { hasText: label });
+
+  test('shows water, calories, macros, fruit & vegetables, limits and supps in this order', async ({
+    app,
+  }) => {
+    const order = [
+      app.getByRole('region', { name: 'Wasser' }),
+      app.getByRole('region', { name: 'Kalorien' }),
+      figure(app, /^(Kohlenhydrate|KH)/),
+      figure(app, /Obst & Gemüse/),
+      figure(app, /Zucker/),
+      app.getByRole('region', { name: 'Supps' }),
+      app.locator('.meal').first(),
+    ];
+    for (let i = 1; i < order.length; i++)
+      expect(await top(order[i - 1]!)).toBeLessThan(await top(order[i]!));
+
+    const rows = app.locator('.figs .macros');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0).locator('.ml')).toHaveText([/^(Kohlenhydrate|KH)/, /Protein/, /Fett/]);
+    await expect(rows.nth(1).locator('.ml')).toHaveText([/Obst & Gemüse/]);
+    await expect(rows.nth(2).locator('.ml')).toHaveText([/Zucker/, /Ballastst/, /Ges\. Fett/]);
+  });
+
+  test('the water field starts with 100 ml, so + and − work right away', async ({ app }) => {
+    const water = app.getByRole('region', { name: 'Wasser' });
+    const amount = app.getByRole('textbox', { name: /Wasser/ });
+    await expect(amount).toHaveValue('100');
+    await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
+    await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
+    await expect(water).toContainText('0,2 / 1,5 l');
+    await app.getByRole('button', { name: 'Menge abziehen' }).click();
+    await expect(water).toContainText('0,1 / 1,5 l');
+
+    // A typed amount replaces the 100 and stays for the next taps.
+    await amount.fill('250');
+    await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
+    await expect(amount).toHaveValue('250');
+    await app.getByRole('button', { name: 'Menge hinzufügen' }).click();
+    await expect(water).toContainText('0,6 / 1,5 l');
+  });
+});
+
+test.describe('Ernährung · Obst & Gemüse-Anteil', () => {
+  test('a ready meal counts only with its share of fruit & vegetables', async ({ app }) => {
+    await openTab(app, 'Ernährung');
+    await app.getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+    await app.getByRole('button', { name: 'Neu' }).click();
+    const form = sheet(app);
+    await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Tortellini-Pfanne');
+    await form.getByRole('combobox', { name: 'Marke (optional)' }).fill('FRoSTA');
+    await form.locator('#fe-k').fill('120');
+
+    const share = form.getByRole('textbox', { name: /Davon Obst & Gemüse/ });
+    await expect(share).toHaveCount(0); // only after switching on
+    await form.getByRole('button', { name: /Zählt zu Obst & Gemüse/ }).click();
+    await expect(share).toHaveValue('100'); // the full amount by default
+    await share.fill('22');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+
+    const foods = Object.values((await storedData(app)).foods!) as Array<{ name: string; o: number }>;
+    expect(foods).toEqual([expect.objectContaining({ name: 'Tortellini-Pfanne', o: 22 })]);
+
+    await app.getByRole('button', { name: 'Tagebuch' }).click();
+    await logFood(app, 'Mittagessen', 'tortellini', '400');
+    await expect(app.locator('.figs .macros > div', { hasText: /Obst & Gemüse/ }).locator('.mv')).toHaveText(
+      '88 / 550 g',
+    );
+  });
+
+  test('more than 100 g per 100 g is pointed out', async ({ app }) => {
+    await openTab(app, 'Ernährung');
+    await app.getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+    await app.getByRole('button', { name: 'Neu' }).click();
+    await sheet(app)
+      .getByRole('button', { name: /Zählt zu Obst & Gemüse/ })
+      .click();
+    await sheet(app)
+      .getByRole('textbox', { name: /Davon Obst & Gemüse/ })
+      .fill('140');
+    await expect(sheet(app).locator('#fe-hint')).toContainText('höchstens 100 g');
+  });
+});
+
+test.describe('Ernährung · Suche beim Eintragen', () => {
+  test('the sheet fills the visible area and does not move while the results change', async ({ app }) => {
+    await openTab(app, 'Ernährung');
+    await app.getByRole('button', { name: 'Beispiele laden' }).first().click();
+    await app.getByRole('button', { name: 'Frühstück: hinzufügen' }).click();
+
+    const visible = await app.evaluate(() => window.visualViewport!.height);
+    const box = await app.locator('#sheet').boundingBox();
+    expect(Math.abs(box!.height - visible)).toBeLessThanOrEqual(1);
+
+    await app.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    const search = sheet(app).getByRole('searchbox');
+    const before = await search.boundingBox();
+    await search.fill('brokkoli');
+    await expect(sheet(app).getByRole('list').getByRole('button')).toHaveCount(1);
+    const after = await search.boundingBox();
+    expect(after!.y).toBe(before!.y);
   });
 });
