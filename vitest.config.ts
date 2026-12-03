@@ -16,6 +16,7 @@ export default defineConfig({
         'src/platform/shortcuts.ts',
         'src/platform/PendingFlag.ts',
         'src/platform/viewportFit.ts',
+        'src/platform/noZoom.ts',
         'src/ui/text.ts',
         'build/csp.ts',
         'build/service-worker.ts',

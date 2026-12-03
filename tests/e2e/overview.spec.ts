@@ -36,4 +36,23 @@ test.describe('Übersicht', () => {
       expect(overflow, tab).toBeLessThanOrEqual(0);
     }
   });
+
+  test('cannot be zoomed by double tap or pinch, but still scrolls', async ({ app }) => {
+    const viewport = await app.locator('meta[name="viewport"]').getAttribute('content');
+    expect(viewport).toContain('maximum-scale=1');
+    expect(viewport).toContain('user-scalable=no');
+    expect(await app.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe(
+      'manipulation',
+    );
+    const pinchBlocked = await app.evaluate(() => {
+      const event = new Event('gesturestart', { cancelable: true });
+      document.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(pinchBlocked).toBe(true);
+
+    const main = app.locator('main');
+    await main.evaluate((element) => element.scrollTo(0, 200));
+    expect(await main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  });
 });

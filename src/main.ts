@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { getLocalStorage, isStandalone, requestPersistentStorage } from './platform/environment';
 import { installKeyboardFix } from './platform/keyboardFix';
+import { disablePageZoom } from './platform/noZoom';
 import { installViewportFit } from './platform/viewportFit';
 import { isServiceWorkerActive, registerServiceWorker } from './platform/serviceWorker';
 import { Store } from './storage/Store';
@@ -39,6 +40,7 @@ app.start();
 
 installKeyboardFix(element('app'), element('sheet'), () => [element('main'), element('sheet-panel')]);
 installViewportFit(document.documentElement);
+disablePageZoom();
 registerServiceWorker(() => !app.sheets.isOpen);
 void requestPersistentStorage().then((persisted) => {
   env.persistentStorage = persisted;

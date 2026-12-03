@@ -46,6 +46,11 @@ body {
   margin: 0;
 }
 
+/* No double-tap zoom (see platform/noZoom.ts); scrolling stays as it is */
+html {
+  touch-action: manipulation;
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
