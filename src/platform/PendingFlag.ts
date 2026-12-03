@@ -1,14 +1,14 @@
-type SessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type FlagStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /**
  * Remembers for a while that the app is waiting for something to come back, e.g. steps from a
- * Shortcut. Kept in the session storage so it survives iOS reloading the app on return.
+ * Shortcut. Kept in storage so it survives iOS reopening (reloading) the app on return.
  */
 export class PendingFlag {
   private memory: number | null = null;
 
   constructor(
-    private readonly storage: SessionStorage | null,
+    private readonly storage: FlagStorage | null,
     private readonly key: string,
     private readonly maxAgeMs: number,
   ) {}
@@ -34,13 +34,5 @@ export class PendingFlag {
     }
     this.memory = null;
     return since !== null && now - since >= 0 && now - since <= this.maxAgeMs;
-  }
-}
-
-export function getSessionStorage(): SessionStorage | null {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return null;
   }
 }

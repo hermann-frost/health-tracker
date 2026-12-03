@@ -45,8 +45,10 @@ test.describe('Schritte holen', () => {
     expect(url.searchParams.get('name')).toBe('Schritte holen');
     expect(url.searchParams.get('x-success')).toBe(`webapp://${new URL(baseURL!).host}/`);
 
-    await comeBack(app);
+    // The sheet is ready right away, so nothing depends on how iOS returns to the app.
     await expect(sheet(app).getByRole('heading', { name: 'Schritte einsetzen' })).toBeVisible();
+    await comeBack(app);
+    await expect(sheet(app).getByRole('heading', { name: 'Schritte einsetzen' })).toHaveCount(1);
     await sheet(app).getByRole('button', { name: 'Einsetzen' }).click();
 
     await expect(app.getByText('3 Tage übernommen · heute 8.421')).toBeVisible();
@@ -65,6 +67,18 @@ test.describe('Schritte holen', () => {
     await openTab(app, 'Schritte');
     await app.getByRole('button', { name: 'Schritte holen' }).click();
     expect(await app.evaluate(() => window.openedAppUrls!.length)).toBe(1);
+  });
+
+  test('the sheet is offered again if iOS reloads the app on return', async ({ app }) => {
+    await simulateShortcut(app, '2026-11-30_8421');
+    await app.getByRole('button', { name: 'Schritte holen' }).click();
+    await app.reload();
+    await expect(sheet(app).getByRole('heading', { name: 'Schritte einsetzen' })).toBeVisible();
+
+    // Only once: switching apps later does not bring it back.
+    await sheet(app).getByRole('button', { name: 'Schließen' }).click();
+    await comeBack(app);
+    await expect(sheet(app)).toBeHidden();
   });
 
   test('coming back without having asked for steps shows nothing', async ({ app }) => {

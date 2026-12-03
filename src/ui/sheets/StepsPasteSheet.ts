@@ -8,8 +8,9 @@ import type { AppContext, Sheet } from '../types';
 import { StepsImportSheet } from './StepsImportSheet';
 
 /**
- * Shown when the app comes back from the Shortcut "Schritte holen": takes the copied step counts
- * from the clipboard. iOS lets web apps read the clipboard only after a tap, hence the button.
+ * Opened with "Schritte holen" (and again if iOS reloads the app on return): takes the step counts
+ * the Shortcut copied from the clipboard. iOS lets web apps read the clipboard only after a tap,
+ * hence the button.
  */
 export class StepsPasteSheet implements Sheet {
   private nothingFound = false;
@@ -19,7 +20,7 @@ export class StepsPasteSheet implements Sheet {
   render(): SafeHtml {
     const body = this.nothingFound
       ? html`<p class="hint">In der Zwischenablage waren keine Schritte. Ist der Kurzbefehl „${STEPS_SHORTCUT_NAME}“ eingerichtet? Die Anleitung steht unter Schritte.</p><div class="acts"><button class="btn" data-act="stepsHelp">Zur Anleitung</button><button class="btn" data-act="pasteManually">Text selbst einfügen</button></div>`
-      : html`<p class="hint">Der Kurzbefehl hat deine Schritte kopiert. Tippe auf Einsetzen und bestätige, falls iOS nachfragt.</p><button class="btn pri wide" data-act="pasteSteps">Einsetzen</button>`;
+      : html`<p class="hint">Der Kurzbefehl „${STEPS_SHORTCUT_NAME}“ kopiert deine Schritte. Wenn du zurück bist, tippe auf Einsetzen und bestätige, falls iOS nachfragt.</p><button class="btn pri wide" data-act="pasteSteps">Einsetzen</button>`;
     return html`${sheetHeader('Schritte einsetzen')}${body}`;
   }
 

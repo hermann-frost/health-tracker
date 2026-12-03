@@ -517,6 +517,7 @@ textarea.mono {
 
 .iu {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
 }
@@ -1379,7 +1380,7 @@ textarea.mono {
 }
 
 .r.fv .iu input {
-  width: 72px;
+  width: 88px;
 }
 
 .label .r.tot {

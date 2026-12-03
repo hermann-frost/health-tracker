@@ -75,7 +75,7 @@ export class StepsView implements View {
   private shortcutHelp(): SafeHtml {
     return html`<details class="help"><summary>Kurzbefehl „${STEPS_SHORTCUT_NAME}“ einrichten</summary>
       <p class="hint">Web-Apps dürfen Apple Health nicht lesen. Deshalb kopiert ein Kurzbefehl die Schritte der letzten 7 Tage, und „Schritte holen“ fügt sie hier ein. Einmal einrichten:</p><ol>
-      <li>Öffne die App <b>Kurzbefehle</b>, tippe auf <b>+</b> und nenne den Kurzbefehl genau <b>${STEPS_SHORTCUT_NAME}</b>.</li>
+      <li>Öffne die App <b>Kurzbefehle</b>, tippe auf <b>+</b> und nenne den Kurzbefehl genau <b>${STEPS_SHORTCUT_NAME}</b>. Hast du schon einen, benenne ihn so um. Auf den Namen kommt es an.</li>
       <li><b>Health-Messungen suchen</b>: Typ <b>Schritte</b>, Startdatum <b>liegt in den letzten 7 Tagen</b>, Gruppieren nach <b>Tag</b>.</li>
       <li>Aktion <b>Mit jedem wiederholen</b> (im Suchfeld „wiederholen“ eingeben).</li>
       <li>Darin die Aktion <b>Text</b>: Variable <b>Wiederholungsobjekt</b>, antippen, <b>Startdatum</b>, Datumsformat <b>Eigene</b>: <code>yyyy-MM-dd</code>. Dahinter ein <b>_</b> und noch einmal <b>Wiederholungsobjekt</b> mit <b>Wert</b>.</li>

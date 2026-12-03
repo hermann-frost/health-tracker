@@ -3,7 +3,8 @@ import { html } from '../core/html';
 import { type GoalKey, goalValue } from '../domain/goals';
 import { resolveRange } from '../domain/ranges';
 import { parseStepsText, stepsPayloadFromHash } from '../domain/steps';
-import { getSessionStorage, PendingFlag } from '../platform/PendingFlag';
+import { getLocalStorage } from '../platform/environment';
+import { PendingFlag } from '../platform/PendingFlag';
 import { homeScreenAppUrl, openAppUrl, shortcutRunUrl } from '../platform/shortcuts';
 import type { SectionKey } from '../storage/schema';
 import type { Store } from '../storage/Store';
@@ -49,7 +50,7 @@ export class App implements AppContext {
   private currentDay: DateKey;
   /** Set while the Shortcut "Schritte holen" runs; the app asks to paste the steps on return. */
   private readonly stepsRequest = new PendingFlag(
-    getSessionStorage(),
+    getLocalStorage(),
     'health-tracker-steps-request',
     10 * 60_000,
   );
@@ -204,6 +205,7 @@ export class App implements AppContext {
     });
     document.addEventListener('submit', (event) => event.preventDefault());
     window.addEventListener('hashchange', () => this.importStepsFromHash());
+    window.addEventListener('pageshow', () => this.offerStepsFromShortcut());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       this.offerStepsFromShortcut();
@@ -229,6 +231,8 @@ export class App implements AppContext {
         this.sheets.back();
         return true;
       case 'stepsFetch':
+        // The sheet is ready when the Shortcut hands back; the flag reopens it if iOS reloads the app.
+        this.sheets.open(new StepsPasteSheet(this));
         this.stepsRequest.set(Date.now());
         openAppUrl(shortcutRunUrl(STEPS_SHORTCUT_NAME, homeScreenAppUrl(location)));
         return true;
@@ -277,6 +281,7 @@ export class App implements AppContext {
 
   /** Back from the Shortcut "Schritte holen": offer to paste the copied steps. */
   private offerStepsFromShortcut(): void {
-    if (this.stepsRequest.take(Date.now())) this.sheets.open(new StepsPasteSheet(this));
+    if (!this.stepsRequest.take(Date.now())) return;
+    if (!(this.sheets.current instanceof StepsPasteSheet)) this.sheets.open(new StepsPasteSheet(this));
   }
 }

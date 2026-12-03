@@ -475,6 +475,7 @@ test.describe('Ernährung · Obst & Gemüse-Anteil', () => {
     await expect(share).toHaveCount(0); // only after switching on
     await form.getByRole('button', { name: /Zählt zu Obst & Gemüse/ }).click();
     await expect(share).toHaveValue('100'); // the full amount by default
+    expect((await share.boundingBox())!.width).toBeGreaterThanOrEqual(80); // readable, not squeezed
     await share.fill('22');
     await form.getByRole('button', { name: 'Speichern' }).click();
 
