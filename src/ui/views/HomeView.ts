@@ -7,7 +7,7 @@ import { dayTotal, waterOf } from '../../domain/nutrition';
 import { sortedWorkouts, totalMinutes, workoutsInWeek } from '../../domain/sport';
 import { sortedWeights } from '../../domain/weight';
 import { sparkBars, sparkLine } from '../charts/sparklines';
-import { ICONS } from '../icons';
+import { ICONS, TAB_ICONS } from '../icons';
 import { BP_COLORS, BP_LABELS, WORKOUT_LABELS } from '../labels';
 import { macroLine } from '../text';
 import type { AppContext, View } from '../types';
@@ -29,6 +29,7 @@ export class HomeView implements View {
     const now = new Date();
     return html`<header class="top"><div class="brand"><img class="logo" src="./apple-touch-icon.png" alt="" width="44" height="44"><div><h1>Übersicht</h1><p class="sub">${now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div><button class="icon" data-act="go" data-v="settings" aria-label="Einstellungen">${ICONS.gear}</button></header>
       ${ctx.env.standalone ? '' : html`<p class="note">Noch im Browser geöffnet. Füge die App über Teilen → „Zum Home-Bildschirm“ hinzu, damit sie offline läuft und deine Daten sicher bleiben.</p>`}
+      ${ctx.isEnabled('steps') ? html`<button class="btn wide fetch" data-act="stepsFetch">${TAB_ICONS.steps}Schritte holen</button>` : ''}
       <div class="tiles${tiles.length % 2 ? ' odd' : ''}">${tiles.length ? tiles : html`<p class="hint">Alle Bereiche sind ausgeblendet. Schalte sie in den Einstellungen wieder ein.</p>`}</div>`;
   }
 

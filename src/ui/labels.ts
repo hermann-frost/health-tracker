@@ -68,3 +68,6 @@ export const SECTION_INFO: ReadonlyArray<[SectionKey, string, string]> = [
 ];
 
 export const SUPP_LABELS: Readonly<Record<SuppTime, string>> = { am: 'Morgens', pm: 'Abends' };
+
+/** Name of the iOS Shortcut that copies the step counts (the user creates it with this name). */
+export const STEPS_SHORTCUT_NAME = 'Schritte holen';

@@ -165,17 +165,21 @@ app are accepted, and data under the old storage key is taken over on first star
 
 ## Steps from Apple Health
 
-Web apps cannot read HealthKit, so steps come in through an iOS Shortcut that the user opens the
-app with (the in-app help under "Schritte" explains the setup):
+Web apps cannot read HealthKit, and iOS does not hand data to a home-screen web app when another
+app opens it. Steps therefore come in through an iOS Shortcut and the clipboard:
 
-1. "Health-Messungen suchen": type Schritte, start date today, grouped by day.
-2. Text `webapp://<host>/<path>#steps=` + current date (`yyyy-MM-dd`) + `_` + the step count.
-3. "URL öffnen". On iOS 26, `webapp://` opens the installed home-screen web app with that URL.
-   Before iOS 26, the Shortcut copies the text instead, and "Aus Health" in the app reads it from
-   the clipboard.
+1. The user creates the Shortcut **"Schritte holen"** once (the in-app help under "Schritte"
+   explains it): find step samples of the last 7 days grouped by day, write one line
+   `yyyy-MM-dd_count` per day, copy the lines to the clipboard.
+2. "Schritte holen" in the app opens
+   `shortcuts://x-callback-url/run-shortcut?name=Schritte%20holen&x-success=webapp://<host>/<path>`
+   ([`src/platform/shortcuts.ts`](src/platform/shortcuts.ts)). Shortcuts runs and returns to the
+   app (iOS 26 `webapp://`; otherwise the user switches back).
+3. On return the app offers "Einsetzen". Reading the clipboard needs that tap on iOS. The steps of
+   all 7 days are saved, so late steps of earlier days are corrected too.
 
-Several days can be sent at once, separated by `;` (`2026-11-30_8421;2026-11-29_10203`), e.g. from a
-Shortcut that loops over the last 7 days, so that late steps of earlier days are corrected too.
+Opening the app with `#steps=2026-11-30_8421;2026-11-29_10203` imports steps as well, e.g. on
+platforms that pass the address to the app.
 
 The parser ([`src/domain/steps.ts`](src/domain/steps.ts)) also accepts lines like
 `28.11.2026, 00:00 8.432`. The in-app help under "Schritte" explains the setup step by step.

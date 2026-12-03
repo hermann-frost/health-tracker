@@ -1,13 +1,17 @@
 import { type DateKey, todayKey } from '../core/dates';
-import { formatNumber } from '../core/format';
 import { html } from '../core/html';
 import { type GoalKey, goalValue } from '../domain/goals';
 import { resolveRange } from '../domain/ranges';
 import { parseStepsText, stepsPayloadFromHash } from '../domain/steps';
+import { getSessionStorage, PendingFlag } from '../platform/PendingFlag';
+import { homeScreenAppUrl, openAppUrl, shortcutRunUrl } from '../platform/shortcuts';
 import type { SectionKey } from '../storage/schema';
 import type { Store } from '../storage/Store';
 import { ChartRegistry } from './charts/ChartRegistry';
 import { TAB_ICONS } from './icons';
+import { STEPS_SHORTCUT_NAME } from './labels';
+import { importSteps } from './shared';
+import { StepsPasteSheet } from './sheets/StepsPasteSheet';
 import { SheetHost } from './SheetHost';
 import { Toast } from './Toast';
 import type { AppContext, Environment, RangeSection, UiState, View, ViewName } from './types';
@@ -43,6 +47,12 @@ export class App implements AppContext {
   private readonly toastBox: Toast;
   private readonly views: Record<ViewName, View>;
   private currentDay: DateKey;
+  /** Set while the Shortcut "Schritte holen" runs; the app asks to paste the steps on return. */
+  private readonly stepsRequest = new PendingFlag(
+    getSessionStorage(),
+    'health-tracker-steps-request',
+    10 * 60_000,
+  );
 
   constructor(
     readonly store: Store,
@@ -85,6 +95,7 @@ export class App implements AppContext {
     this.bindEvents();
     this.render();
     this.importStepsFromHash();
+    this.offerStepsFromShortcut();
   }
 
   // ---------- AppContext ----------
@@ -194,6 +205,7 @@ export class App implements AppContext {
     window.addEventListener('hashchange', () => this.importStepsFromHash());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
+      this.offerStepsFromShortcut();
       const now = todayKey();
       if (now === this.currentDay) return;
       if (this.state.day === this.currentDay) this.state.day = now;
@@ -214,6 +226,10 @@ export class App implements AppContext {
         return true;
       case 'back':
         this.sheets.back();
+        return true;
+      case 'stepsFetch':
+        this.stepsRequest.set(Date.now());
+        openAppUrl(shortcutRunUrl(STEPS_SHORTCUT_NAME, homeScreenAppUrl(location)));
         return true;
       case 'undo':
         this.toastBox.undo();
@@ -248,27 +264,18 @@ export class App implements AppContext {
     return true;
   }
 
-  /** Imports steps passed by the iOS Shortcut in the URL fragment ("#steps=…"). */
+  /** Imports steps passed in the URL fragment ("#steps=2026-11-30_8421;…"). */
   private importStepsFromHash(): void {
     const payload = stepsPayloadFromHash(location.hash);
     if (payload === null) return;
     history.replaceState(null, '', location.pathname + location.search);
     const rows = parseStepsText(payload, this.today());
-    if (!rows.length) {
-      this.toast('Keine Schritte im Link gefunden');
-      return;
-    }
-    const steps = this.store.data.steps;
-    const changed = rows.filter(([day, value]) => steps[day] !== value).length;
-    this.store.batch((data) => {
-      for (const [day, value] of rows) data.steps[day] = value;
-    });
-    this.render();
-    const today = this.store.data.steps[this.today()];
-    this.toast(
-      changed
-        ? `Schritte aktualisiert: heute ${today != null ? formatNumber(today) : '–'}`
-        : 'Schritte sind aktuell',
-    );
+    if (rows.length) importSteps(this, rows);
+    else this.toast('Keine Schritte im Link gefunden');
+  }
+
+  /** Back from the Shortcut "Schritte holen": offer to paste the copied steps. */
+  private offerStepsFromShortcut(): void {
+    if (this.stepsRequest.take(Date.now())) this.sheets.open(new StepsPasteSheet(this));
   }
 }

@@ -1,4 +1,5 @@
-/** German text formatting for nutrients, amounts and pace. */
+/** German text formatting for nutrients, amounts, pace and imports. */
+import { type DateKey, labelDayMonth } from '../core/dates';
 import { formatFixed, formatNumber, formatPace, formatSmart } from '../core/format';
 import { type DiaryEntry, isWholePortion, type Nutrients } from '../domain/nutrition';
 import type { Pace } from '../domain/sport';
@@ -28,4 +29,15 @@ export function paceText(pace: Pace): string {
 
 export function paceLabel(pace: Pace): string {
   return pace.kind === 'speed' ? 'Tempo' : 'Pace';
+}
+
+/** Toast after importing steps, e.g. "7 Tage übernommen · heute 8.421". Rows are newest first. */
+export function stepsImportSummary(rows: ReadonlyArray<readonly [DateKey, number]>, today: DateKey): string {
+  const days = `${rows.length} ${rows.length === 1 ? 'Tag' : 'Tage'} übernommen`;
+  const todayRow = rows.find(([day]) => day === today);
+  if (todayRow) return `${days} · heute ${formatNumber(todayRow[1])}`;
+  const latest = rows[0];
+  return latest
+    ? `${days} · ${labelDayMonth(latest[0])} ${formatNumber(latest[1])}`
+    : 'Keine Schritte gefunden';
 }

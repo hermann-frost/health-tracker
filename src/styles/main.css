@@ -249,9 +249,19 @@ main .btn.pri {
   margin-top: 12px;
 }
 
+.btn.fetch {
+  margin: 0 0 12px;
+}
+
 .btn.ghost {
   background: none;
   border: 1.5px dashed var(--line);
+}
+
+.btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 
 .btn.ghost svg {

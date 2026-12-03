@@ -9,7 +9,16 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
-      include: ['src/core/**', 'src/domain/**', 'src/storage/**', 'build/csp.ts', 'build/service-worker.ts'],
+      include: [
+        'src/core/**',
+        'src/domain/**',
+        'src/storage/**',
+        'src/platform/shortcuts.ts',
+        'src/platform/PendingFlag.ts',
+        'src/ui/text.ts',
+        'build/csp.ts',
+        'build/service-worker.ts',
+      ],
       reporter: ['text', 'html'],
       thresholds: { statements: 95, branches: 85, functions: 95, lines: 95 },
     },
